@@ -1,0 +1,466 @@
+'use client';
+
+import { useState, useEffect } from 'react';
+import { dashboardApi } from '@/lib/api';
+import { formatCurrency, formatNumber } from '@/lib/utils';
+import {
+  TrendingUp,
+  TrendingDown,
+  DollarSign,
+  Users,
+  Target,
+  CheckCircle,
+  Calendar,
+  ArrowUpRight,
+} from 'lucide-react';
+import {
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+  PieChart,
+  Pie,
+  Cell,
+  LineChart,
+  Line,
+} from 'recharts';
+
+interface Analytics {
+  kpiCards?: {
+    totalPipelineValue: number;
+    activeDeals: number;
+    totalWon: number;
+    wonValue: number;
+    totalLost: number;
+    totalLeads: number;
+    activeLeads: number;
+    averageDealSize: number;
+  };
+  pipelineValue?: number;
+  activeDeals?: number;
+  wonDeals?: number;
+  conversionRate?: number;
+  pipelineChange?: number;
+  dealsChange?: number;
+  wonChange?: number;
+  conversionChange?: number;
+}
+
+interface LeadsByMonth {
+  month: string;
+  count: number;
+}
+
+interface RevenueByMonth {
+  month: string;
+  estimation: number;
+  realization: number;
+}
+
+interface LeadSource {
+  source: string;
+  count: number;
+  percentage?: number;
+  [key: string]: string | number | undefined;
+}
+
+interface PipelineStage {
+  stage: string;
+  count: number;
+  value: number;
+}
+
+interface RecentDeal {
+  id: string;
+  title: string;
+  companyName: string;
+  value: number;
+  stage: string;
+  updatedAt: string;
+}
+
+interface UpcomingActivity {
+  id: string;
+  type: string;
+  title: string;
+  leadTitle: string;
+  startTime: string;
+}
+
+const COLORS = ['#5A4FB5', '#CAA9FF', '#C7FB00', '#2D8EFF', '#FFAB00', '#257047'];
+
+export default function DashboardPage() {
+  const [analytics, setAnalytics] = useState<Analytics | null>(null);
+  const [leadsByMonth, setLeadsByMonth] = useState<LeadsByMonth[]>([]);
+  const [revenueByMonth, setRevenueByMonth] = useState<RevenueByMonth[]>([]);
+  const [leadSources, setLeadSources] = useState<LeadSource[]>([]);
+  const [pipeline, setPipeline] = useState<PipelineStage[]>([]);
+  const [recentDeals, setRecentDeals] = useState<RecentDeal[]>([]);
+  const [upcomingActivities, setUpcomingActivities] = useState<UpcomingActivity[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    fetchDashboardData();
+  }, []);
+
+  const fetchDashboardData = async () => {
+    try {
+      // Make requests sequentially to avoid overwhelming the connection pool
+      const analyticsRes = await dashboardApi.getAnalytics();
+      setAnalytics(analyticsRes.data.data);
+
+      const leadsMonthRes = await dashboardApi.getLeadsByMonth();
+      // Transform { months: [...], values: [...] } to [{ month, count }, ...]
+      const leadsMonthData = leadsMonthRes.data.data;
+      if (leadsMonthData?.months && leadsMonthData?.values) {
+        const transformed = leadsMonthData.months.map((month: string, index: number) => ({
+          month,
+          count: leadsMonthData.values[index] || 0,
+        }));
+        setLeadsByMonth(transformed);
+      } else {
+        setLeadsByMonth(Array.isArray(leadsMonthData) ? leadsMonthData : []);
+      }
+
+      const revenueMonthRes = await dashboardApi.getRevenueByMonth();
+      // Transform { months: [...], estimation: [...], realisation: [...] } to [{ month, estimation, realization }, ...]
+      const revenueData = revenueMonthRes.data.data;
+      if (revenueData?.months && revenueData?.estimation) {
+        const transformed = revenueData.months.map((month: string, index: number) => ({
+          month,
+          estimation: revenueData.estimation[index] || 0,
+          realization: revenueData.realisation?.[index] || 0,
+        }));
+        setRevenueByMonth(transformed);
+      } else {
+        setRevenueByMonth(Array.isArray(revenueData) ? revenueData : []);
+      }
+
+      const sourcesRes = await dashboardApi.getLeadSources();
+      setLeadSources(Array.isArray(sourcesRes.data.data) ? sourcesRes.data.data : []);
+
+      const pipelineRes = await dashboardApi.getPipelineOverview();
+      setPipeline(Array.isArray(pipelineRes.data.data) ? pipelineRes.data.data : []);
+
+      const recentRes = await dashboardApi.getRecentDeals();
+      setRecentDeals(Array.isArray(recentRes.data.data) ? recentRes.data.data : []);
+
+      const upcomingRes = await dashboardApi.getUpcomingActivities();
+      setUpcomingActivities(Array.isArray(upcomingRes.data.data) ? upcomingRes.data.data : []);
+    } catch (error) {
+      console.error('Error fetching dashboard data:', error);
+      // Set empty arrays on error
+      setLeadsByMonth([]);
+      setRevenueByMonth([]);
+      setLeadSources([]);
+      setPipeline([]);
+      setRecentDeals([]);
+      setUpcomingActivities([]);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  if (isLoading) {
+    return (
+      <div className="animate-pulse space-y-6">
+        <div className="grid grid-cols-4 gap-4">
+          {[1, 2, 3, 4].map((i) => (
+            <div key={i} className="h-32 bg-white rounded-2xl" />
+          ))}
+        </div>
+        <div className="grid grid-cols-3 gap-4">
+          <div className="col-span-2 h-80 bg-white rounded-2xl" />
+          <div className="h-80 bg-white rounded-2xl" />
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex items-start justify-between">
+        <div>
+          <h1 className="text-2xl font-bold">Dashboard</h1>
+          <p className="text-muted text-sm mt-1">Overview of your sales performance</p>
+        </div>
+        <button className="flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-xl font-medium hover:bg-primary/90 transition-colors">
+          <ArrowUpRight className="w-4 h-4" />
+          Export Report
+        </button>
+      </div>
+
+      {/* KPI Cards */}
+      <div className="grid grid-cols-4 gap-4">
+        <KPICard
+          title="Pipeline Value"
+          value={formatCurrency(analytics?.kpiCards?.totalPipelineValue || analytics?.pipelineValue || 0)}
+          change={analytics?.pipelineChange || 0}
+          icon={DollarSign}
+          iconBg="bg-primary/10"
+          iconColor="text-primary"
+        />
+        <KPICard
+          title="Active Deals"
+          value={(analytics?.kpiCards?.activeDeals || analytics?.activeDeals || 0).toString()}
+          change={analytics?.dealsChange || 0}
+          icon={Target}
+          iconBg="bg-blue-50"
+          iconColor="text-blue-600"
+        />
+        <KPICard
+          title="Won Deals"
+          value={(analytics?.kpiCards?.totalWon || analytics?.wonDeals || 0).toString()}
+          change={analytics?.wonChange || 0}
+          icon={CheckCircle}
+          iconBg="bg-green-50"
+          iconColor="text-green-600"
+        />
+        <KPICard
+          title="Total Leads"
+          value={(analytics?.kpiCards?.totalLeads || 0).toString()}
+          change={0}
+          icon={Users}
+          iconBg="bg-amber-50"
+          iconColor="text-amber-600"
+        />
+      </div>
+
+      {/* Charts Row 1 */}
+      <div className="grid grid-cols-3 gap-4">
+        {/* Leads by Month */}
+        <div className="col-span-2 bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
+          <h3 className="font-semibold mb-4">Leads by Month</h3>
+          <div className="h-64">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={leadsByMonth}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
+                <XAxis dataKey="month" tick={{ fontSize: 12 }} />
+                <YAxis tick={{ fontSize: 12 }} />
+                <Tooltip />
+                <Bar dataKey="count" fill="#5A4FB5" radius={[4, 4, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+
+        {/* Lead Sources */}
+        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
+          <h3 className="font-semibold mb-4">Lead Sources</h3>
+          <div className="h-48">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie
+                  data={leadSources}
+                  dataKey="count"
+                  nameKey="source"
+                  cx="50%"
+                  cy="50%"
+                  outerRadius={70}
+                  label={({ name, percent }) => `${name}: ${((percent || 0) * 100).toFixed(0)}%`}
+                  labelLine={false}
+                >
+                  {leadSources.map((_, index) => (
+                    <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                  ))}
+                </Pie>
+                <Tooltip />
+              </PieChart>
+            </ResponsiveContainer>
+          </div>
+          <div className="mt-4 space-y-2">
+            {leadSources.slice(0, 4).map((source, index) => (
+              <div key={source.source} className="flex items-center justify-between text-sm">
+                <div className="flex items-center gap-2">
+                  <div
+                    className="w-3 h-3 rounded-full"
+                    style={{ backgroundColor: COLORS[index % COLORS.length] }}
+                  />
+                  <span>{source.source}</span>
+                </div>
+                <span className="font-medium">{source.count}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Charts Row 2 */}
+      <div className="grid grid-cols-3 gap-4">
+        {/* Revenue Chart */}
+        <div className="col-span-2 bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
+          <h3 className="font-semibold mb-4">Revenue Estimation vs Realization</h3>
+          <div className="h-64">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={revenueByMonth}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
+                <XAxis dataKey="month" tick={{ fontSize: 12 }} />
+                <YAxis tick={{ fontSize: 12 }} tickFormatter={(v) => formatNumber(v)} />
+                <Tooltip formatter={(value) => formatCurrency(Number(value) || 0)} />
+                <Line
+                  type="monotone"
+                  dataKey="estimation"
+                  stroke="#CAA9FF"
+                  strokeWidth={2}
+                  dot={{ fill: '#CAA9FF' }}
+                  name="Estimation"
+                />
+                <Line
+                  type="monotone"
+                  dataKey="realization"
+                  stroke="#5A4FB5"
+                  strokeWidth={2}
+                  dot={{ fill: '#5A4FB5' }}
+                  name="Realization"
+                />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+
+        {/* Pipeline Overview */}
+        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
+          <h3 className="font-semibold mb-4">Pipeline Overview</h3>
+          <div className="space-y-3">
+            {pipeline.map((stage) => (
+              <div key={stage.stage} className="space-y-1">
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-gray-600">{stage.stage.replace(/_/g, ' ')}</span>
+                  <span className="font-medium">{stage.count}</span>
+                </div>
+                <div className="h-2 bg-gray-100 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-primary rounded-full"
+                    style={{
+                      width: `${Math.min((stage.count / (pipeline[0]?.count || 1)) * 100, 100)}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Recent Activity & Upcoming */}
+      <div className="grid grid-cols-2 gap-4">
+        {/* Recent Deals */}
+        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
+          <h3 className="font-semibold mb-4">Recent Deals</h3>
+          <div className="space-y-3">
+            {recentDeals.length === 0 ? (
+              <p className="text-sm text-muted text-center py-8">No recent deals</p>
+            ) : (
+              recentDeals.map((deal) => (
+                <div
+                  key={deal.id}
+                  className="flex items-center justify-between p-3 border border-gray-100 rounded-xl"
+                >
+                  <div>
+                    <p className="font-medium text-sm">{deal.title}</p>
+                    <p className="text-xs text-muted">{deal.companyName}</p>
+                  </div>
+                  <div className="text-right">
+                    <p className="font-semibold text-sm">{formatCurrency(deal.value)}</p>
+                    <span
+                      className={`text-xs px-2 py-0.5 rounded-full ${
+                        deal.stage === 'WON'
+                          ? 'bg-green-100 text-green-600'
+                          : deal.stage === 'LOST'
+                          ? 'bg-red-100 text-red-600'
+                          : 'bg-primary/10 text-primary'
+                      }`}
+                    >
+                      {deal.stage}
+                    </span>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+
+        {/* Upcoming Activities */}
+        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
+          <h3 className="font-semibold mb-4">Upcoming Activities</h3>
+          <div className="space-y-3">
+            {upcomingActivities.length === 0 ? (
+              <p className="text-sm text-muted text-center py-8">No upcoming activities</p>
+            ) : (
+              upcomingActivities.map((activity) => (
+                <div
+                  key={activity.id}
+                  className="flex items-center gap-3 p-3 border border-gray-100 rounded-xl"
+                >
+                  <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
+                    <Calendar className="w-5 h-5 text-primary" />
+                  </div>
+                  <div className="flex-1">
+                    <p className="font-medium text-sm">{activity.title}</p>
+                    <p className="text-xs text-muted">{activity.leadTitle}</p>
+                  </div>
+                  <p className="text-xs text-muted">
+                    {new Date(activity.startTime).toLocaleDateString('id-ID', {
+                      day: 'numeric',
+                      month: 'short',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
+                  </p>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function KPICard({
+  title,
+  value,
+  change,
+  icon: Icon,
+  iconBg,
+  iconColor,
+}: {
+  title: string;
+  value: string;
+  change: number;
+  icon: React.ElementType;
+  iconBg: string;
+  iconColor: string;
+}) {
+  const isPositive = change >= 0;
+
+  return (
+    <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
+      <div className="flex items-start justify-between">
+        <div>
+          <p className="text-sm text-muted">{title}</p>
+          <p className="text-2xl font-bold mt-1">{value}</p>
+        </div>
+        <div className={`w-10 h-10 rounded-xl ${iconBg} flex items-center justify-center`}>
+          <Icon className={`w-5 h-5 ${iconColor}`} />
+        </div>
+      </div>
+      <div className="flex items-center gap-1 mt-3">
+        {isPositive ? (
+          <TrendingUp className="w-4 h-4 text-green-500" />
+        ) : (
+          <TrendingDown className="w-4 h-4 text-red-500" />
+        )}
+        <span className={`text-sm font-medium ${isPositive ? 'text-green-500' : 'text-red-500'}`}>
+          {isPositive ? '+' : ''}
+          {change.toFixed(1)}%
+        </span>
+        <span className="text-xs text-muted">vs last month</span>
+      </div>
+    </div>
+  );
+}

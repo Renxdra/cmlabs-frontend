@@ -1,0 +1,330 @@
+import axios from 'axios';
+import Cookies from 'js-cookie';
+
+const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
+
+const api = axios.create({
+  baseURL: API_URL,
+  headers: {
+    'Content-Type': 'application/json',
+  },
+});
+
+// Request interceptor to add auth token
+api.interceptors.request.use(
+  (config) => {
+    const token = Cookies.get('accessToken');
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
+    return config;
+  },
+  (error) => Promise.reject(error)
+);
+
+// Response interceptor to handle token refresh
+api.interceptors.response.use(
+  (response) => response,
+  async (error) => {
+    const originalRequest = error.config;
+    
+    if (error.response?.status === 401 && !originalRequest._retry) {
+      originalRequest._retry = true;
+      
+      const refreshToken = Cookies.get('refreshToken');
+      if (refreshToken) {
+        try {
+          const response = await axios.post(`${API_URL}/auth/refresh-token`, {
+            refreshToken,
+          });
+          
+          const { accessToken } = response.data.data;
+          Cookies.set('accessToken', accessToken, { expires: 1 });
+          
+          originalRequest.headers.Authorization = `Bearer ${accessToken}`;
+          return api(originalRequest);
+        } catch (refreshError) {
+          // Refresh failed, logout user
+          Cookies.remove('accessToken');
+          Cookies.remove('refreshToken');
+          window.location.href = '/login';
+          return Promise.reject(refreshError);
+        }
+      }
+    }
+    
+    return Promise.reject(error);
+  }
+);
+
+export default api;
+
+// Auth API
+export const authApi = {
+  signIn: (email: string, password: string) =>
+    api.post('/auth/signin', { email, password }),
+  
+  signUp: (data: { email: string; password: string; fullName: string }) =>
+    api.post('/auth/signup', data),
+  
+  forgotPassword: (email: string) =>
+    api.post('/auth/forgot-password', { email }),
+  
+  resetPassword: (token: string, password: string) =>
+    api.post('/auth/reset-password', { token, password }),
+  
+  logout: () => api.post('/auth/logout'),
+};
+
+// Dashboard API
+export const dashboardApi = {
+  getAnalytics: (period?: string) =>
+    api.get('/dashboard/analytics', { params: { period } }),
+  
+  getLeadsByMonth: (year?: number) =>
+    api.get('/dashboard/leads-by-month', { params: { year } }),
+  
+  getRevenueByMonth: (year?: number) =>
+    api.get('/dashboard/revenue-by-month', { params: { year } }),
+  
+  getLeadSources: () => api.get('/dashboard/lead-sources'),
+  
+  getPipelineOverview: () => api.get('/dashboard/pipeline-overview'),
+  
+  getRecentDeals: () => api.get('/dashboard/recent-deals'),
+  
+  getUpcomingActivities: () => api.get('/dashboard/upcoming-activities'),
+};
+
+// Leads API
+export const leadsApi = {
+  getAll: (params?: {
+    page?: number;
+    limit?: number;
+    stage?: string;
+    search?: string;
+    picId?: string;
+  }) => api.get('/leads', { params }),
+  
+  getKanban: () => api.get('/leads/kanban'),
+  
+  getById: (id: string) => api.get(`/leads/${id}`),
+  
+  create: (data: CreateLeadData) => api.post('/leads', data),
+  
+  update: (id: string, data: Partial<CreateLeadData>) =>
+    api.put(`/leads/${id}`, data),
+  
+  updateStage: (id: string, stage: string) =>
+    api.patch(`/leads/${id}/stage`, { stage }),
+  
+  delete: (id: string) => api.delete(`/leads/${id}`),
+  
+  bulkDelete: (ids: string[]) => api.post('/leads/bulk/delete', { ids }),
+  
+  bulkMarkWon: (ids: string[]) => api.post('/leads/bulk/mark-won', { ids }),
+  
+  bulkMarkLost: (ids: string[]) => api.post('/leads/bulk/mark-lost', { ids }),
+};
+
+// Activities API
+export const activitiesApi = {
+  getTimeline: (leadId: string) => api.get(`/activities/${leadId}/timeline`),
+  
+  // Notes
+  createNote: (leadId: string, content: string) =>
+    api.post(`/activities/leads/${leadId}/notes`, { content }),
+  
+  updateNote: (noteId: string, content: string) =>
+    api.put(`/activities/notes/${noteId}`, { content }),
+  
+  deleteNote: (noteId: string) => api.delete(`/activities/notes/${noteId}`),
+  
+  // Meetings
+  createMeeting: (leadId: string, data: CreateMeetingData) =>
+    api.post(`/activities/leads/${leadId}/meetings`, data),
+  
+  updateMeeting: (meetingId: string, data: Partial<CreateMeetingData>) =>
+    api.put(`/activities/meetings/${meetingId}`, data),
+  
+  deleteMeeting: (meetingId: string) =>
+    api.delete(`/activities/meetings/${meetingId}`),
+  
+  // Calls
+  createCall: (leadId: string, data: CreateCallData) =>
+    api.post(`/activities/leads/${leadId}/calls`, data),
+  
+  // Emails
+  createEmail: (leadId: string, data: CreateEmailData) =>
+    api.post(`/activities/leads/${leadId}/emails`, data),
+};
+
+// Team API
+export const teamApi = {
+  getAll: (params?: { role?: string; status?: string; search?: string }) =>
+    api.get('/team', { params }),
+  
+  getById: (id: string) => api.get(`/team/${id}`),
+  
+  create: (data: CreateTeamMemberData) => api.post('/team', data),
+  
+  update: (id: string, data: Partial<CreateTeamMemberData>) =>
+    api.put(`/team/${id}`, data),
+  
+  delete: (id: string) => api.delete(`/team/${id}`),
+  
+  toggleStatus: (id: string, status: 'ACTIVE' | 'INACTIVE') => 
+    api.patch(`/team/${id}/status`, { status }),
+  
+  getPerformance: (id: string, period?: string) =>
+    api.get(`/team/${id}/performance`, { params: { period } }),
+};
+
+// Invoices API
+export const invoicesApi = {
+  getAll: (params?: { status?: string; leadId?: string }) =>
+    api.get('/invoices', { params }),
+  
+  getById: (id: string) => api.get(`/invoices/${id}`),
+  
+  create: (data: CreateInvoiceData) => api.post('/invoices', data),
+  
+  update: (id: string, data: Partial<CreateInvoiceData>) =>
+    api.put(`/invoices/${id}`, data),
+  
+  delete: (id: string) => api.delete(`/invoices/${id}`),
+  
+  updateStatus: (id: string, status: string) =>
+    api.patch(`/invoices/${id}/status`, { status }),
+};
+
+// Profile API
+export const profileApi = {
+  get: () => api.get('/profile'),
+  
+  update: (data: UpdateProfileData) => api.put('/profile', data),
+  
+  changePassword: (currentPassword: string, newPassword: string) =>
+    api.put('/profile/password', { currentPassword, newPassword }),
+  
+  getNotificationPreferences: () => api.get('/profile/notification-preferences'),
+  
+  updateNotificationPreferences: (preferences: NotificationPreferences) =>
+    api.put('/profile/notification-preferences', preferences),
+};
+
+// Notifications API
+export const notificationsApi = {
+  getAll: (params?: { isRead?: boolean }) =>
+    api.get('/notifications', { params }),
+  
+  markAsRead: (id: string) => api.patch(`/notifications/${id}/read`),
+  
+  markAllAsRead: () => api.patch('/notifications/read-all'),
+  
+  delete: (id: string) => api.delete(`/notifications/${id}`),
+};
+
+// Reports API
+export const reportsApi = {
+  getLeads: (params?: ReportParams) => api.get('/reports/leads', { params }),
+  getDeals: (params?: ReportParams) => api.get('/reports/deals', { params }),
+  getActivities: (params?: ReportParams) => api.get('/reports/activities', { params }),
+  getInvoices: (params?: ReportParams) => api.get('/reports/invoices', { params }),
+  exportLeadsCsv: (params?: ReportParams) =>
+    api.get('/reports/export/leads/csv', { params, responseType: 'blob' }),
+  exportLeadsPdf: (params?: ReportParams) =>
+    api.get('/reports/export/leads/pdf', { params, responseType: 'blob' }),
+};
+
+// Types
+export interface CreateLeadData {
+  title: string;
+  value: number;
+  currency?: string;
+  stage?: string;
+  priority?: string;
+  labels?: string[];
+  companyName?: string;
+  contactPerson?: string;
+  contactEmail?: string;
+  contactPhone?: string;
+  source?: string;
+  dueDate?: string;
+  description?: string;
+}
+
+export interface CreateMeetingData {
+  title: string;
+  description?: string;
+  startTime: string;
+  endTime: string;
+  timezone?: string;
+  location?: string;
+  attendees?: string[];
+  reminderMinutes?: number;
+}
+
+export interface CreateCallData {
+  direction: 'INBOUND' | 'OUTBOUND';
+  status: 'COMPLETED' | 'MISSED' | 'VOICEMAIL';
+  duration?: number;
+  notes?: string;
+}
+
+export interface CreateEmailData {
+  subject: string;
+  body: string;
+  recipients: string[];
+  cc?: string[];
+  bcc?: string[];
+  scheduledAt?: string;
+}
+
+export interface CreateTeamMemberData {
+  email: string;
+  password: string;
+  fullName: string;
+  role: 'ADMIN' | 'PROJECT_MANAGER' | 'SALES' | 'VIEWER';
+  department?: string;
+  phone?: string;
+  reportsToId?: string;
+}
+
+export interface CreateInvoiceData {
+  leadId: string;
+  invoiceDate: string;
+  dueDate: string;
+  items: {
+    itemName: string;
+    description?: string;
+    quantity: number;
+    unitPrice: number;
+  }[];
+  notes?: string;
+  taxRate?: number;
+}
+
+export interface UpdateProfileData {
+  fullName?: string;
+  phone?: string;
+  department?: string;
+  bio?: string;
+  avatar?: string;
+  skills?: string[];
+}
+
+export interface NotificationPreferences {
+  emailNotifications: boolean;
+  leadAssigned: boolean;
+  leadStageChanged: boolean;
+  meetingReminder: boolean;
+  invoicePaid: boolean;
+}
+
+export interface ReportParams {
+  startDate?: string;
+  endDate?: string;
+  stage?: string;
+  picId?: string;
+}

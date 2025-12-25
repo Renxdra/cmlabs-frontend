@@ -1,0 +1,115 @@
+'use client';
+
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { useAuth } from '@/lib/auth-context';
+import {
+  LayoutDashboard,
+  Users,
+  Kanban,
+  FileText,
+  User,
+  Settings,
+  HelpCircle,
+  LogOut,
+  Bell,
+} from 'lucide-react';
+
+const navigation = [
+  { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
+  { name: 'Leads', href: '/leads', icon: Kanban },
+  { name: 'Team', href: '/team', icon: Users },
+  { name: 'Invoices', href: '/invoices', icon: FileText },
+  { name: 'Notifications', href: '/notifications', icon: Bell },
+];
+
+const secondaryNav = [
+  { name: 'Profile', href: '/profile', icon: User },
+  { name: 'Settings', href: '/settings', icon: Settings },
+  { name: 'Help', href: '/help', icon: HelpCircle },
+];
+
+export default function Sidebar() {
+  const pathname = usePathname();
+  const { user, logout } = useAuth();
+
+  return (
+    <aside className="fixed inset-y-0 left-0 w-64 bg-gradient-to-b from-primary/10 to-secondary/10 border-r border-primary/10">
+      <div className="flex flex-col h-full">
+        {/* Brand */}
+        <div className="flex items-center gap-3 p-4 border-b border-primary/15">
+          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-secondary to-primary shadow-md relative">
+            <div className="absolute right-2 bottom-2 w-2.5 h-2.5 rounded-full bg-accent shadow-[0_0_0_3px_rgba(199,251,0,0.2)]" />
+          </div>
+          <div>
+            <p className="font-bold text-sm">CRM cmlabs</p>
+            <p className="text-xs text-muted">Sales Pipeline</p>
+          </div>
+        </div>
+
+        {/* Main Navigation */}
+        <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
+          {navigation.map((item) => {
+            const isActive = pathname === item.href || pathname.startsWith(item.href + '/');
+            return (
+              <Link
+                key={item.name}
+                href={item.href}
+                className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all
+                  ${isActive
+                    ? 'bg-primary/15 border border-primary/20 text-primary'
+                    : 'hover:bg-primary/8 border border-transparent text-gray-700'
+                  }`}
+              >
+                <div className={`w-2.5 h-2.5 rounded-full ${isActive ? 'bg-accent shadow-[0_0_0_4px_rgba(199,251,0,0.15)]' : 'bg-primary/40'}`} />
+                <item.icon className="w-4 h-4" />
+                {item.name}
+              </Link>
+            );
+          })}
+
+          <div className="my-4 border-t border-primary/10" />
+
+          {secondaryNav.map((item) => {
+            const isActive = pathname === item.href;
+            return (
+              <Link
+                key={item.name}
+                href={item.href}
+                className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all
+                  ${isActive
+                    ? 'bg-primary/15 border border-primary/20 text-primary'
+                    : 'hover:bg-primary/8 border border-transparent text-gray-700'
+                  }`}
+              >
+                <div className={`w-2.5 h-2.5 rounded-full ${isActive ? 'bg-accent shadow-[0_0_0_4px_rgba(199,251,0,0.15)]' : 'bg-primary/40'}`} />
+                <item.icon className="w-4 h-4" />
+                {item.name}
+              </Link>
+            );
+          })}
+        </nav>
+
+        {/* User & Logout */}
+        <div className="p-3 border-t border-primary/15">
+          <div className="flex items-center gap-3 p-2 mb-2">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-secondary to-primary flex items-center justify-center text-white text-xs font-bold">
+              {user?.fullName?.split(' ').map(n => n[0]).join('').slice(0, 2) || 'U'}
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-medium truncate">{user?.fullName || 'User'}</p>
+              <p className="text-xs text-muted truncate">{user?.role || 'Role'}</p>
+            </div>
+          </div>
+          <button
+            onClick={logout}
+            className="flex items-center gap-3 w-full px-3 py-2.5 rounded-xl text-sm font-medium text-red-600 hover:bg-red-50 transition-all"
+          >
+            <LogOut className="w-4 h-4" />
+            Logout
+          </button>
+        </div>
+      </div>
+    </aside>
+  );
+}

@@ -22,6 +22,10 @@ import {
   Clock,
   Loader2,
   X,
+  Link,
+  Users,
+  CheckCircle,
+  XCircle,
 } from 'lucide-react';
 
 interface Lead {
@@ -57,17 +61,33 @@ interface Lead {
 
 interface Activity {
   id: string;
-  type: 'note' | 'meeting' | 'call' | 'email';
+  activityType?: string;
+  type?: string;
   content?: string;
   title?: string;
   subject?: string;
+  description?: string;
   startTime?: string;
   endTime?: string;
+  scheduledAt?: string;
   duration?: number;
   direction?: string;
   status?: string;
+  result?: string;
+  notes?: string;
+  attendees?: string[];
+  meetingLink?: string;
+  location?: string;
   createdAt: string;
   user?: { fullName: string };
+}
+
+type ModalType = 'note' | 'meeting' | 'call' | 'email' | 'view' | null;
+
+interface SelectedActivity {
+  id: string;
+  type: string;
+  data: Activity;
 }
 
 export default function LeadDetailPage({ params }: { params: Promise<{ id: string }> }) {
@@ -77,22 +97,51 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
   const [activities, setActivities] = useState<Activity[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'timeline' | 'notes' | 'meetings' | 'calls' | 'emails'>('timeline');
-  const [showAddNote, setShowAddNote] = useState(false);
-  const [newNote, setNewNote] = useState('');
+  const [showModal, setShowModal] = useState<ModalType>(null);
+  const [filterType, setFilterType] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [selectedActivity, setSelectedActivity] = useState<SelectedActivity | null>(null);
+  const [isEditing, setIsEditing] = useState(false);
+
+  // Form states
+  const [noteContent, setNoteContent] = useState('');
+  const [meetingForm, setMeetingForm] = useState({
+    title: '',
+    description: '',
+    startTime: '',
+    endTime: '',
+    location: '',
+    meetingLink: '',
+    attendees: '',
+  });
+  const [callForm, setCallForm] = useState({
+    direction: 'OUTBOUND' as 'INBOUND' | 'OUTBOUND',
+    scheduledAt: '',
+    duration: 15,
+  });
+  const [emailForm, setEmailForm] = useState({
+    to: '',
+    cc: '',
+    bcc: '',
+    subject: '',
+    body: '',
+    scheduledAt: '',
+  });
 
   useEffect(() => {
     fetchLeadData();
-  }, [id]);
+  }, [id, filterType]);
 
   const fetchLeadData = async () => {
     try {
+      const params: Record<string, string | undefined> = {};
+      if (filterType) params.type = filterType;
+      
       const [leadRes, timelineRes] = await Promise.all([
         leadsApi.getById(id),
-        activitiesApi.getTimeline(id),
+        activitiesApi.getTimeline(id, params),
       ]);
       setLead(leadRes.data.data);
-      // Timeline API returns { timeline: [...] } not array directly
       const timelineData = timelineRes.data.data?.timeline || timelineRes.data.data || [];
       setActivities(Array.isArray(timelineData) ? timelineData : []);
     } catch (error) {
@@ -104,15 +153,190 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
   };
 
   const handleAddNote = async () => {
-    if (!newNote.trim()) return;
+    if (!noteContent.trim()) return;
     setIsSubmitting(true);
     try {
-      await activitiesApi.createNote(id, newNote);
-      setNewNote('');
-      setShowAddNote(false);
+      await activitiesApi.createNote(id, noteContent);
+      setNoteContent('');
+      setShowModal(null);
       fetchLeadData();
     } catch (error) {
       console.error('Error adding note:', error);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleCreateMeeting = async () => {
+    if (!meetingForm.title || !meetingForm.startTime || !meetingForm.endTime) return;
+    setIsSubmitting(true);
+    try {
+      const attendeesArray = meetingForm.attendees
+        .split(',')
+        .map((a) => a.trim())
+        .filter((a) => a);
+      await activitiesApi.createMeeting(id, {
+        title: meetingForm.title,
+        description: meetingForm.description,
+        startTime: meetingForm.startTime,
+        endTime: meetingForm.endTime,
+        location: meetingForm.location,
+        meetingLink: meetingForm.meetingLink,
+        attendees: attendeesArray,
+      });
+      setMeetingForm({ title: '', description: '', startTime: '', endTime: '', location: '', meetingLink: '', attendees: '' });
+      setShowModal(null);
+      fetchLeadData();
+    } catch (error) {
+      console.error('Error creating meeting:', error);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleCreateCall = async () => {
+    if (!callForm.direction || !callForm.scheduledAt) return;
+    setIsSubmitting(true);
+    try {
+      await activitiesApi.createCall(id, {
+        direction: callForm.direction,
+        scheduledAt: callForm.scheduledAt,
+        duration: callForm.duration,
+      });
+      setCallForm({ direction: 'OUTBOUND', scheduledAt: '', duration: 15 });
+      setShowModal(null);
+      fetchLeadData();
+    } catch (error) {
+      console.error('Error creating call:', error);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleCompleteCall = async (callId: string, activity: Activity) => {
+    try {
+      const result = window.prompt('Call result:');
+      const notes = window.prompt('Call notes:');
+      await activitiesApi.completeCall(callId, result || undefined, notes || undefined);
+      fetchLeadData();
+    } catch (error) {
+      console.error('Error completing call:', error);
+    }
+  };
+
+  const handleMissCall = async (callId: string) => {
+    if (!confirm('Mark this call as missed?')) return;
+    try {
+      await activitiesApi.missCall(callId);
+      fetchLeadData();
+    } catch (error) {
+      console.error('Error missing call:', error);
+    }
+  };
+
+  // View activity details
+  const handleViewActivity = (activity: Activity) => {
+    const type = (activity.activityType || activity.type || '').toLowerCase();
+    setSelectedActivity({ id: activity.id, type, data: activity });
+    setShowModal('view');
+    setIsEditing(false);
+  };
+
+  // Edit handlers
+  const handleEditNote = async () => {
+    if (!selectedActivity?.data.content?.trim()) return;
+    setIsSubmitting(true);
+    try {
+      await activitiesApi.updateNote(selectedActivity.id, selectedActivity.data.content);
+      setShowModal(null);
+      setSelectedActivity(null);
+      fetchLeadData();
+    } catch (error) {
+      console.error('Error updating note:', error);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleEditMeeting = async () => {
+    const data = selectedActivity?.data;
+    if (!data?.title || !data.startTime || !data.endTime) return;
+    setIsSubmitting(true);
+    try {
+      await activitiesApi.updateMeeting(selectedActivity!.id, {
+        title: data.title,
+        description: data.description,
+        startTime: data.startTime,
+        endTime: data.endTime,
+        location: data.location,
+        meetingLink: data.meetingLink,
+      });
+      setShowModal(null);
+      setSelectedActivity(null);
+      fetchLeadData();
+    } catch (error) {
+      console.error('Error updating meeting:', error);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleEditCall = async () => {
+    const data = selectedActivity?.data;
+    if (!data?.scheduledAt) return;
+    setIsSubmitting(true);
+    try {
+      await activitiesApi.updateCall(selectedActivity!.id, {
+        direction: data.direction as 'INBOUND' | 'OUTBOUND',
+        scheduledAt: data.scheduledAt,
+        duration: data.duration,
+      });
+      setShowModal(null);
+      setSelectedActivity(null);
+      fetchLeadData();
+    } catch (error) {
+      console.error('Error updating call:', error);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleDeleteActivity = async () => {
+    if (!confirm('Are you sure you want to delete this activity?')) return;
+    try {
+      const type = selectedActivity?.type;
+      if (type === 'note') await activitiesApi.deleteNote(selectedActivity!.id);
+      else if (type === 'meeting') await activitiesApi.deleteMeeting(selectedActivity!.id);
+      else if (type === 'call') await activitiesApi.deleteCall(selectedActivity!.id);
+      else if (type === 'email') await activitiesApi.deleteEmail(selectedActivity!.id);
+      setShowModal(null);
+      setSelectedActivity(null);
+      fetchLeadData();
+    } catch (error) {
+      console.error('Error deleting activity:', error);
+    }
+  };
+
+  const handleSendEmail = async () => {
+    if (!emailForm.to || !emailForm.subject || !emailForm.body) return;
+    setIsSubmitting(true);
+    try {
+      const toArray = emailForm.to.split(',').map((e) => e.trim()).filter((e) => e);
+      const ccArray = emailForm.cc ? emailForm.cc.split(',').map((e) => e.trim()).filter((e) => e) : [];
+      const bccArray = emailForm.bcc ? emailForm.bcc.split(',').map((e) => e.trim()).filter((e) => e) : [];
+      await activitiesApi.createEmail(id, {
+        to: toArray,
+        cc: ccArray,
+        bcc: bccArray,
+        subject: emailForm.subject,
+        body: emailForm.body,
+        scheduledAt: emailForm.scheduledAt || undefined,
+      });
+      setEmailForm({ to: '', cc: '', bcc: '', subject: '', body: '', scheduledAt: '' });
+      setShowModal(null);
+      fetchLeadData();
+    } catch (error) {
+      console.error('Error sending email:', error);
     } finally {
       setIsSubmitting(false);
     }
@@ -134,6 +358,38 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
       router.push('/leads');
     } catch (error) {
       console.error('Error deleting lead:', error);
+    }
+  };
+
+  const getActivityIcon = (type: string) => {
+    const activityType = type?.toLowerCase();
+    switch (activityType) {
+      case 'note':
+        return <MessageSquare className="w-5 h-5" />;
+      case 'meeting':
+        return <Video className="w-5 h-5" />;
+      case 'call':
+        return <PhoneCall className="w-5 h-5" />;
+      case 'email':
+        return <Send className="w-5 h-5" />;
+      default:
+        return <Clock className="w-5 h-5" />;
+    }
+  };
+
+  const getActivityColor = (type: string) => {
+    const activityType = type?.toLowerCase();
+    switch (activityType) {
+      case 'note':
+        return 'bg-blue-50 text-blue-600';
+      case 'meeting':
+        return 'bg-purple-50 text-purple-600';
+      case 'call':
+        return 'bg-green-50 text-green-600';
+      case 'email':
+        return 'bg-amber-50 text-amber-600';
+      default:
+        return 'bg-gray-50 text-gray-600';
     }
   };
 
@@ -234,7 +490,7 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
           {/* Activities */}
           <div className="bg-white rounded-2xl border border-gray-100 shadow-sm">
             <div className="flex items-center justify-between p-4 border-b border-gray-100">
-              <div className="flex gap-1">
+              <div className="flex gap-1 items-center">
                 {[
                   { key: 'timeline', label: 'Timeline', icon: Clock },
                   { key: 'notes', label: 'Notes', icon: MessageSquare },
@@ -244,7 +500,20 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
                 ].map((tab) => (
                   <button
                     key={tab.key}
-                    onClick={() => setActiveTab(tab.key as typeof activeTab)}
+                    onClick={() => {
+                      setActiveTab(tab.key as typeof activeTab);
+                      if (tab.key === 'timeline') {
+                        setFilterType('');
+                      } else if (tab.key === 'notes') {
+                        setFilterType('NOTE');
+                      } else if (tab.key === 'meetings') {
+                        setFilterType('MEETING');
+                      } else if (tab.key === 'calls') {
+                        setFilterType('CALL');
+                      } else if (tab.key === 'emails') {
+                        setFilterType('EMAIL');
+                      }
+                    }}
                     className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition-colors ${
                       activeTab === tab.key
                         ? 'bg-primary/10 text-primary'
@@ -256,40 +525,63 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
                   </button>
                 ))}
               </div>
-              <button
-                onClick={() => setShowAddNote(true)}
-                className="flex items-center gap-2 px-3 py-1.5 bg-primary text-white rounded-xl text-sm font-medium hover:bg-primary/90"
-              >
-                <Plus className="w-4 h-4" />
-                Add Note
-              </button>
+
+              {/* Add Activity Dropdown */}
+              <div className="relative group">
+                <button className="flex items-center gap-2 px-3 py-1.5 bg-primary text-white rounded-xl text-sm font-medium hover:bg-primary/90">
+                  <Plus className="w-4 h-4" />
+                  Add Activity
+                </button>
+                <div className="absolute right-0 top-full mt-2 w-48 bg-white rounded-xl shadow-lg border border-gray-100 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-10">
+                  <button
+                    onClick={() => setShowModal('note')}
+                    className="w-full flex items-center gap-3 px-4 py-3 hover:bg-gray-50 text-left text-sm"
+                  >
+                    <MessageSquare className="w-4 h-4 text-blue-600" />
+                    Add Note
+                  </button>
+                  <button
+                    onClick={() => setShowModal('meeting')}
+                    className="w-full flex items-center gap-3 px-4 py-3 hover:bg-gray-50 text-left text-sm"
+                  >
+                    <Video className="w-4 h-4 text-purple-600" />
+                    Schedule Meeting
+                  </button>
+                  <button
+                    onClick={() => setShowModal('call')}
+                    className="w-full flex items-center gap-3 px-4 py-3 hover:bg-gray-50 text-left text-sm"
+                  >
+                    <PhoneCall className="w-4 h-4 text-green-600" />
+                    Schedule Call
+                  </button>
+                  <button
+                    onClick={() => setShowModal('email')}
+                    className="w-full flex items-center gap-3 px-4 py-3 hover:bg-gray-50 text-left text-sm"
+                  >
+                    <Send className="w-4 h-4 text-amber-600" />
+                    Send Email
+                  </button>
+                </div>
+              </div>
             </div>
 
             <div className="p-4">
               {activities.length === 0 ? (
-                <p className="text-center text-muted py-8">No activities yet</p>
+                <p className="text-center text-muted py-8">No activities found</p>
               ) : (
                 <div className="space-y-4">
                   {activities.map((activity) => (
                     <div
                       key={activity.id}
-                      className="flex gap-3 p-3 border border-gray-100 rounded-xl"
+                      onClick={() => handleViewActivity(activity)}
+                      className="flex gap-3 p-3 border border-gray-100 rounded-xl cursor-pointer hover:bg-gray-50 transition-colors"
                     >
                       <div
-                        className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                          activity.type === 'note'
-                            ? 'bg-blue-50 text-blue-600'
-                            : activity.type === 'meeting'
-                            ? 'bg-purple-50 text-purple-600'
-                            : activity.type === 'call'
-                            ? 'bg-green-50 text-green-600'
-                            : 'bg-amber-50 text-amber-600'
-                        }`}
+                        className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${getActivityColor(
+                          (activity.activityType || activity.type) || ''
+                        )}`}
                       >
-                        {activity.type === 'note' && <MessageSquare className="w-5 h-5" />}
-                        {activity.type === 'meeting' && <Video className="w-5 h-5" />}
-                        {activity.type === 'call' && <PhoneCall className="w-5 h-5" />}
-                        {activity.type === 'email' && <Send className="w-5 h-5" />}
+                        {getActivityIcon((activity.activityType || activity.type) || '')}
                       </div>
                       <div className="flex-1">
                         <div className="flex items-center justify-between mb-1">
@@ -297,12 +589,108 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
                             {activity.title || activity.subject || 'Note'}
                           </p>
                           <p className="text-xs text-muted">
-                            {formatDate(activity.createdAt, 'relative')}
+                            {formatDate(activity.createdAt || activity.startTime || activity.scheduledAt, 'relative')}
                           </p>
                         </div>
-                        {activity.content && (
+                        
+                        {/* Meeting details */}
+                        {(activity.activityType === 'MEETING' || activity.type === 'meeting') && (
+                          <div className="text-sm text-gray-600 space-y-1">
+                            {activity.startTime && (
+                              <p className="flex items-center gap-2">
+                                <Calendar className="w-3.5 h-3.5" />
+                                {formatDate(activity.startTime)}
+                              </p>
+                            )}
+                            {activity.duration && (
+                              <p className="flex items-center gap-2">
+                                <Clock className="w-3.5 h-3.5" />
+                                {activity.duration} minutes
+                              </p>
+                            )}
+                            {activity.attendees && activity.attendees.length > 0 && (
+                              <p className="flex items-center gap-2">
+                                <Users className="w-3.5 h-3.5" />
+                                {activity.attendees.length} attendees
+                              </p>
+                            )}
+                            {activity.meetingLink && (
+                              <a href={activity.meetingLink} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 text-primary hover:underline">
+                                <Link className="w-3.5 h-3.5" />
+                                Join Meeting
+                              </a>
+                            )}
+                          </div>
+                        )}
+                        
+                        {/* Call details */}
+                        {(activity.activityType === 'CALL' || activity.type === 'call') && (
+                          <div className="text-sm text-gray-600 space-y-1">
+                            <p className="flex items-center gap-2">
+                              <PhoneCall className="w-3.5 h-3.5" />
+                              {activity.direction} call
+                            </p>
+                            {activity.scheduledAt && (
+                              <p className="flex items-center gap-2">
+                                <Calendar className="w-3.5 h-3.5" />
+                                {formatDate(activity.scheduledAt)}
+                              </p>
+                            )}
+                            {activity.status && (
+                              <p className={`flex items-center gap-2 ${
+                                activity.status === 'COMPLETED' ? 'text-green-600' :
+                                activity.status === 'MISSED' ? 'text-red-600' : 'text-gray-500'
+                              }`}>
+                                {activity.status === 'COMPLETED' && <CheckCircle className="w-3.5 h-3.5" />}
+                                {activity.status === 'MISSED' && <XCircle className="w-3.5 h-3.5" />}
+                                {activity.status === 'SCHEDULED' && <Clock className="w-3.5 h-3.5" />}
+                                {activity.status}
+                              </p>
+                            )}
+                            {activity.status === 'SCHEDULED' && (
+                              <div className="flex gap-2 mt-2">
+                                <button
+                                  onClick={() => handleCompleteCall(activity.id, activity)}
+                                  className="flex items-center gap-1 px-2 py-1 bg-green-100 text-green-700 rounded-lg text-xs hover:bg-green-200"
+                                >
+                                  <CheckCircle className="w-3 h-3" />
+                                  Complete
+                                </button>
+                                <button
+                                  onClick={() => handleMissCall(activity.id)}
+                                  className="flex items-center gap-1 px-2 py-1 bg-red-100 text-red-700 rounded-lg text-xs hover:bg-red-200"
+                                >
+                                  <XCircle className="w-3 h-3" />
+                                  Missed
+                                </button>
+                              </div>
+                            )}
+                            {activity.result && (
+                              <p className="text-xs mt-1"><span className="font-medium">Result:</span> {activity.result}</p>
+                            )}
+                          </div>
+                        )}
+                        
+                        {/* Email details */}
+                        {(activity.activityType === 'EMAIL' || activity.type === 'email') && (
+                          <div className="text-sm text-gray-600 space-y-1">
+                            {activity.description && (
+                              <p className="line-clamp-2">{activity.description}</p>
+                            )}
+                            {activity.scheduledAt && (
+                              <p className="flex items-center gap-2 text-amber-600">
+                                <Clock className="w-3.5 h-3.5" />
+                                Scheduled for {formatDate(activity.scheduledAt)}
+                              </p>
+                            )}
+                          </div>
+                        )}
+                        
+                        {/* Note content */}
+                        {(activity.activityType === 'NOTE' || activity.type === 'note') && activity.content && (
                           <p className="text-sm text-gray-600">{activity.content}</p>
                         )}
+                        
                         {activity.user && (
                           <p className="text-xs text-muted mt-2">by {activity.user.fullName}</p>
                         )}
@@ -469,38 +857,609 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
       </div>
 
       {/* Add Note Modal */}
-      {showAddNote && (
+      {showModal === 'note' && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
           <div className="bg-white rounded-2xl w-full max-w-md p-5">
             <div className="flex items-center justify-between mb-4">
               <h3 className="font-semibold">Add Note</h3>
-              <button onClick={() => setShowAddNote(false)} className="p-2 hover:bg-gray-100 rounded-lg">
+              <button onClick={() => setShowModal(null)} className="p-2 hover:bg-gray-100 rounded-lg">
                 <X className="w-5 h-5" />
               </button>
             </div>
             <textarea
-              value={newNote}
-              onChange={(e) => setNewNote(e.target.value)}
+              value={noteContent}
+              onChange={(e) => setNoteContent(e.target.value)}
               rows={4}
               className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 resize-none"
               placeholder="Write your note..."
             />
             <div className="flex justify-end gap-3 mt-4">
               <button
-                onClick={() => setShowAddNote(false)}
+                onClick={() => setShowModal(null)}
                 className="px-4 py-2 border border-gray-200 rounded-xl text-sm hover:bg-gray-50"
               >
                 Cancel
               </button>
               <button
                 onClick={handleAddNote}
-                disabled={isSubmitting || !newNote.trim()}
+                disabled={isSubmitting || !noteContent.trim()}
                 className="px-4 py-2 bg-primary text-white rounded-xl text-sm font-medium hover:bg-primary/90 disabled:opacity-50 flex items-center gap-2"
               >
                 {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
                 Add Note
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Add Meeting Modal */}
+      {showModal === 'meeting' && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-2xl w-full max-w-lg p-5 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="font-semibold">Schedule Meeting</h3>
+              <button onClick={() => setShowModal(null)} className="p-2 hover:bg-gray-100 rounded-lg">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium mb-1">Title *</label>
+                <input
+                  type="text"
+                  value={meetingForm.title}
+                  onChange={(e) => setMeetingForm({ ...meetingForm, title: e.target.value })}
+                  className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20"
+                  placeholder="Meeting title"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium mb-1">Description</label>
+                <textarea
+                  value={meetingForm.description}
+                  onChange={(e) => setMeetingForm({ ...meetingForm, description: e.target.value })}
+                  rows={2}
+                  className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 resize-none"
+                  placeholder="Meeting description"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium mb-1">Start Time *</label>
+                  <input
+                    type="datetime-local"
+                    value={meetingForm.startTime}
+                    onChange={(e) => setMeetingForm({ ...meetingForm, startTime: e.target.value })}
+                    className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium mb-1">End Time *</label>
+                  <input
+                    type="datetime-local"
+                    value={meetingForm.endTime}
+                    onChange={(e) => setMeetingForm({ ...meetingForm, endTime: e.target.value })}
+                    className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-sm font-medium mb-1">Location</label>
+                <input
+                  type="text"
+                  value={meetingForm.location}
+                  onChange={(e) => setMeetingForm({ ...meetingForm, location: e.target.value })}
+                  className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20"
+                  placeholder="Physical location"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium mb-1">Meeting Link</label>
+                <input
+                  type="url"
+                  value={meetingForm.meetingLink}
+                  onChange={(e) => setMeetingForm({ ...meetingForm, meetingLink: e.target.value })}
+                  className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20"
+                  placeholder="https://..."
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium mb-1">Attendees (comma separated emails)</label>
+                <input
+                  type="text"
+                  value={meetingForm.attendees}
+                  onChange={(e) => setMeetingForm({ ...meetingForm, attendees: e.target.value })}
+                  className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20"
+                  placeholder="email1@example.com, email2@example.com"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-3 mt-6">
+              <button
+                onClick={() => setShowModal(null)}
+                className="px-4 py-2 border border-gray-200 rounded-xl text-sm hover:bg-gray-50"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleCreateMeeting}
+                disabled={isSubmitting || !meetingForm.title || !meetingForm.startTime || !meetingForm.endTime}
+                className="px-4 py-2 bg-primary text-white rounded-xl text-sm font-medium hover:bg-primary/90 disabled:opacity-50 flex items-center gap-2"
+              >
+                {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
+                Schedule Meeting
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Add Call Modal */}
+      {showModal === 'call' && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-2xl w-full max-w-md p-5">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="font-semibold">Schedule Call</h3>
+              <button onClick={() => setShowModal(null)} className="p-2 hover:bg-gray-100 rounded-lg">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium mb-1">Direction *</label>
+                <select
+                  value={callForm.direction}
+                  onChange={(e) => setCallForm({ ...callForm, direction: e.target.value as 'INBOUND' | 'OUTBOUND' })}
+                  className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20"
+                >
+                  <option value="OUTBOUND">Outbound</option>
+                  <option value="INBOUND">Inbound</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm font-medium mb-1">Scheduled Time *</label>
+                <input
+                  type="datetime-local"
+                  value={callForm.scheduledAt}
+                  onChange={(e) => setCallForm({ ...callForm, scheduledAt: e.target.value })}
+                  className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium mb-1">Duration (minutes)</label>
+                <input
+                  type="number"
+                  value={callForm.duration}
+                  onChange={(e) => setCallForm({ ...callForm, duration: parseInt(e.target.value) })}
+                  className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20"
+                  min="5"
+                  step="5"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-3 mt-6">
+              <button
+                onClick={() => setShowModal(null)}
+                className="px-4 py-2 border border-gray-200 rounded-xl text-sm hover:bg-gray-50"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleCreateCall}
+                disabled={isSubmitting || !callForm.scheduledAt}
+                className="px-4 py-2 bg-primary text-white rounded-xl text-sm font-medium hover:bg-primary/90 disabled:opacity-50 flex items-center gap-2"
+              >
+                {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
+                Schedule Call
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Send Email Modal */}
+      {showModal === 'email' && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-2xl w-full max-w-lg p-5 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="font-semibold">Send Email</h3>
+              <button onClick={() => setShowModal(null)} className="p-2 hover:bg-gray-100 rounded-lg">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium mb-1">To *</label>
+                <input
+                  type="text"
+                  value={emailForm.to}
+                  onChange={(e) => setEmailForm({ ...emailForm, to: e.target.value })}
+                  className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20"
+                  placeholder="email@example.com (comma separated for multiple)"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium mb-1">CC</label>
+                  <input
+                    type="text"
+                    value={emailForm.cc}
+                    onChange={(e) => setEmailForm({ ...emailForm, cc: e.target.value })}
+                    className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20"
+                    placeholder="CC emails"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium mb-1">BCC</label>
+                  <input
+                    type="text"
+                    value={emailForm.bcc}
+                    onChange={(e) => setEmailForm({ ...emailForm, bcc: e.target.value })}
+                    className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20"
+                    placeholder="BCC emails"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-sm font-medium mb-1">Subject *</label>
+                <input
+                  type="text"
+                  value={emailForm.subject}
+                  onChange={(e) => setEmailForm({ ...emailForm, subject: e.target.value })}
+                  className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20"
+                  placeholder="Email subject"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium mb-1">Body *</label>
+                <textarea
+                  value={emailForm.body}
+                  onChange={(e) => setEmailForm({ ...emailForm, body: e.target.value })}
+                  rows={6}
+                  className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 resize-none"
+                  placeholder="Email content..."
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium mb-1">Schedule (optional)</label>
+                <input
+                  type="datetime-local"
+                  value={emailForm.scheduledAt}
+                  onChange={(e) => setEmailForm({ ...emailForm, scheduledAt: e.target.value })}
+                  className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20"
+                />
+                <p className="text-xs text-muted mt-1">Leave empty to send immediately</p>
+              </div>
+            </div>
+            <div className="flex justify-end gap-3 mt-6">
+              <button
+                onClick={() => setShowModal(null)}
+                className="px-4 py-2 border border-gray-200 rounded-xl text-sm hover:bg-gray-50"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleSendEmail}
+                disabled={isSubmitting || !emailForm.to || !emailForm.subject || !emailForm.body}
+                className="px-4 py-2 bg-primary text-white rounded-xl text-sm font-medium hover:bg-primary/90 disabled:opacity-50 flex items-center gap-2"
+              >
+                {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
+                {emailForm.scheduledAt ? 'Schedule Email' : 'Send Email'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* View/Edit Activity Modal */}
+      {showModal === 'view' && selectedActivity && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-2xl w-full max-w-lg p-5 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between mb-4">
+              <div className="flex items-center gap-2">
+                {getActivityIcon(selectedActivity.type)}
+                <h3 className="font-semibold capitalize">{selectedActivity.type} Details</h3>
+              </div>
+              <button onClick={() => setShowModal(null)} className="p-2 hover:bg-gray-100 rounded-lg">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {!isEditing ? (
+              // View Mode
+              <div className="space-y-4">
+                {/* Note View */}
+                {selectedActivity.type === 'note' && (
+                  <div>
+                    <p className="text-sm text-muted mb-1">Content</p>
+                    <p className="text-gray-700">{selectedActivity.data.content}</p>
+                  </div>
+                )}
+
+                {/* Meeting View */}
+                {selectedActivity.type === 'meeting' && (
+                  <div className="space-y-3">
+                    <div>
+                      <p className="text-sm text-muted mb-1">Title</p>
+                      <p className="font-medium">{selectedActivity.data.title}</p>
+                    </div>
+                    {selectedActivity.data.description && (
+                      <div>
+                        <p className="text-sm text-muted mb-1">Description</p>
+                        <p className="text-gray-700">{selectedActivity.data.description}</p>
+                      </div>
+                    )}
+                    <div className="grid grid-cols-2 gap-4">
+                      <div>
+                        <p className="text-sm text-muted mb-1">Start Time</p>
+                        <p className="text-gray-700">{formatDate(selectedActivity.data.startTime)}</p>
+                      </div>
+                      <div>
+                        <p className="text-sm text-muted mb-1">End Time</p>
+                        <p className="text-gray-700">{formatDate(selectedActivity.data.endTime)}</p>
+                      </div>
+                    </div>
+                    {selectedActivity.data.location && (
+                      <div>
+                        <p className="text-sm text-muted mb-1">Location</p>
+                        <p className="text-gray-700">{selectedActivity.data.location}</p>
+                      </div>
+                    )}
+                    {selectedActivity.data.meetingLink && (
+                      <div>
+                        <p className="text-sm text-muted mb-1">Meeting Link</p>
+                        <a href={selectedActivity.data.meetingLink} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
+                          {selectedActivity.data.meetingLink}
+                        </a>
+                      </div>
+                    )}
+                    {selectedActivity.data.attendees && selectedActivity.data.attendees.length > 0 && (
+                      <div>
+                        <p className="text-sm text-muted mb-1">Attendees</p>
+                        <p className="text-gray-700">{selectedActivity.data.attendees.join(', ')}</p>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Call View */}
+                {selectedActivity.type === 'call' && (
+                  <div className="space-y-3">
+                    <div className="grid grid-cols-2 gap-4">
+                      <div>
+                        <p className="text-sm text-muted mb-1">Direction</p>
+                        <p className="text-gray-700">{selectedActivity.data.direction}</p>
+                      </div>
+                      <div>
+                        <p className="text-sm text-muted mb-1">Status</p>
+                        <p className={`font-medium ${
+                          selectedActivity.data.status === 'COMPLETED' ? 'text-green-600' :
+                          selectedActivity.data.status === 'MISSED' ? 'text-red-600' : 'text-gray-700'
+                        }`}>
+                          {selectedActivity.data.status}
+                        </p>
+                      </div>
+                    </div>
+                    <div>
+                      <p className="text-sm text-muted mb-1">Scheduled Time</p>
+                      <p className="text-gray-700">{formatDate(selectedActivity.data.scheduledAt)}</p>
+                    </div>
+                    {selectedActivity.data.duration && (
+                      <div>
+                        <p className="text-sm text-muted mb-1">Duration</p>
+                        <p className="text-gray-700">{selectedActivity.data.duration} minutes</p>
+                      </div>
+                    )}
+                    {selectedActivity.data.result && (
+                      <div>
+                        <p className="text-sm text-muted mb-1">Result</p>
+                        <p className="text-gray-700">{selectedActivity.data.result}</p>
+                      </div>
+                    )}
+                    {selectedActivity.data.notes && (
+                      <div>
+                        <p className="text-sm text-muted mb-1">Notes</p>
+                        <p className="text-gray-700">{selectedActivity.data.notes}</p>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Email View */}
+                {selectedActivity.type === 'email' && (
+                  <div className="space-y-3">
+                    <div>
+                      <p className="text-sm text-muted mb-1">Subject</p>
+                      <p className="font-medium">{selectedActivity.data.subject}</p>
+                    </div>
+                    <div>
+                      <p className="text-sm text-muted mb-1">To</p>
+                      <p className="text-gray-700">{(selectedActivity.data as any).to?.join(', ')}</p>
+                    </div>
+                    {(selectedActivity.data as any).cc?.length > 0 && (
+                      <div>
+                        <p className="text-sm text-muted mb-1">CC</p>
+                        <p className="text-gray-700">{(selectedActivity.data as any).cc?.join(', ')}</p>
+                      </div>
+                    )}
+                    <div>
+                      <p className="text-sm text-muted mb-1">Body</p>
+                      <p className="text-gray-700 whitespace-pre-wrap">{(selectedActivity.data as any).body}</p>
+                    </div>
+                  </div>
+                )}
+
+                {/* Common info */}
+                <div className="pt-4 border-t border-gray-100">
+                  <p className="text-xs text-muted">
+                    Created {formatDate(selectedActivity.data.createdAt, 'relative')}
+                    {selectedActivity.data.user && ` by ${selectedActivity.data.user.fullName}`}
+                  </p>
+                </div>
+
+                <div className="flex justify-between pt-4">
+                  <button
+                    onClick={handleDeleteActivity}
+                    className="px-4 py-2 border border-red-200 text-red-600 rounded-xl text-sm hover:bg-red-50 flex items-center gap-2"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                    Delete
+                  </button>
+                  <div className="flex gap-3">
+                    <button
+                      onClick={() => setShowModal(null)}
+                      className="px-4 py-2 border border-gray-200 rounded-xl text-sm hover:bg-gray-50"
+                    >
+                      Close
+                    </button>
+                    <button
+                      onClick={() => setIsEditing(true)}
+                      className="px-4 py-2 bg-primary text-white rounded-xl text-sm font-medium hover:bg-primary/90 flex items-center gap-2"
+                    >
+                      <Edit className="w-4 h-4" />
+                      Edit
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              // Edit Mode
+              <div className="space-y-4">
+                {/* Note Edit */}
+                {selectedActivity.type === 'note' && (
+                  <div>
+                    <label className="block text-sm font-medium mb-1">Content</label>
+                    <textarea
+                      value={selectedActivity.data.content || ''}
+                      onChange={(e) => setSelectedActivity({ ...selectedActivity, data: { ...selectedActivity.data, content: e.target.value } })}
+                      rows={4}
+                      className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 resize-none"
+                    />
+                  </div>
+                )}
+
+                {/* Meeting Edit */}
+                {selectedActivity.type === 'meeting' && (
+                  <div className="space-y-4">
+                    <div>
+                      <label className="block text-sm font-medium mb-1">Title</label>
+                      <input
+                        type="text"
+                        value={selectedActivity.data.title || ''}
+                        onChange={(e) => setSelectedActivity({ ...selectedActivity, data: { ...selectedActivity.data, title: e.target.value } })}
+                        className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium mb-1">Description</label>
+                      <textarea
+                        value={selectedActivity.data.description || ''}
+                        onChange={(e) => setSelectedActivity({ ...selectedActivity, data: { ...selectedActivity.data, description: e.target.value } })}
+                        rows={2}
+                        className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 resize-none"
+                      />
+                    </div>
+                    <div className="grid grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-sm font-medium mb-1">Start Time</label>
+                        <input
+                          type="datetime-local"
+                          value={selectedActivity.data.startTime ? selectedActivity.data.startTime.slice(0, 16) : ''}
+                          onChange={(e) => setSelectedActivity({ ...selectedActivity, data: { ...selectedActivity.data, startTime: e.target.value } })}
+                          className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-sm font-medium mb-1">End Time</label>
+                        <input
+                          type="datetime-local"
+                          value={selectedActivity.data.endTime ? selectedActivity.data.endTime.slice(0, 16) : ''}
+                          onChange={(e) => setSelectedActivity({ ...selectedActivity, data: { ...selectedActivity.data, endTime: e.target.value } })}
+                          className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20"
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium mb-1">Location</label>
+                      <input
+                        type="text"
+                        value={selectedActivity.data.location || ''}
+                        onChange={(e) => setSelectedActivity({ ...selectedActivity, data: { ...selectedActivity.data, location: e.target.value } })}
+                        className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium mb-1">Meeting Link</label>
+                      <input
+                        type="url"
+                        value={selectedActivity.data.meetingLink || ''}
+                        onChange={(e) => setSelectedActivity({ ...selectedActivity, data: { ...selectedActivity.data, meetingLink: e.target.value } })}
+                        className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* Call Edit */}
+                {selectedActivity.type === 'call' && (
+                  <div className="space-y-4">
+                    <div>
+                      <label className="block text-sm font-medium mb-1">Direction</label>
+                      <select
+                        value={selectedActivity.data.direction || 'OUTBOUND'}
+                        onChange={(e) => setSelectedActivity({ ...selectedActivity, data: { ...selectedActivity.data, direction: e.target.value } })}
+                        className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20"
+                      >
+                        <option value="OUTBOUND">Outbound</option>
+                        <option value="INBOUND">Inbound</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium mb-1">Scheduled Time</label>
+                      <input
+                        type="datetime-local"
+                        value={selectedActivity.data.scheduledAt ? selectedActivity.data.scheduledAt.slice(0, 16) : ''}
+                        onChange={(e) => setSelectedActivity({ ...selectedActivity, data: { ...selectedActivity.data, scheduledAt: e.target.value } })}
+                        className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium mb-1">Duration (minutes)</label>
+                      <input
+                        type="number"
+                        value={selectedActivity.data.duration || 15}
+                        onChange={(e) => setSelectedActivity({ ...selectedActivity, data: { ...selectedActivity.data, duration: parseInt(e.target.value) } })}
+                        className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20"
+                        min="5"
+                        step="5"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex justify-end gap-3 pt-4">
+                  <button
+                    onClick={() => setIsEditing(false)}
+                    className="px-4 py-2 border border-gray-200 rounded-xl text-sm hover:bg-gray-50"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={() => {
+                      if (selectedActivity.type === 'note') handleEditNote();
+                      else if (selectedActivity.type === 'meeting') handleEditMeeting();
+                      else if (selectedActivity.type === 'call') handleEditCall();
+                    }}
+                    disabled={isSubmitting}
+                    className="px-4 py-2 bg-primary text-white rounded-xl text-sm font-medium hover:bg-primary/90 disabled:opacity-50 flex items-center gap-2"
+                  >
+                    {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
+                    Save Changes
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}

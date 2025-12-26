@@ -129,11 +129,12 @@ export const leadsApi = {
 
 // Activities API
 export const activitiesApi = {
-  getTimeline: (leadId: string) => api.get(`/activities/${leadId}/timeline`),
+  getTimeline: (leadId: string, params?: { type?: string; startDate?: string; endDate?: string; page?: number; limit?: number }) => 
+    api.get(`/activities/${leadId}/timeline`, { params }),
   
   // Notes
   createNote: (leadId: string, content: string) =>
-    api.post(`/activities/leads/${leadId}/notes`, { content }),
+    api.post(`/activities/${leadId}/notes`, { content }),
   
   updateNote: (noteId: string, content: string) =>
     api.put(`/activities/notes/${noteId}`, { content }),
@@ -141,8 +142,11 @@ export const activitiesApi = {
   deleteNote: (noteId: string) => api.delete(`/activities/notes/${noteId}`),
   
   // Meetings
+  getMeeting: (meetingId: string) =>
+    api.get(`/activities/meetings/${meetingId}`),
+  
   createMeeting: (leadId: string, data: CreateMeetingData) =>
-    api.post(`/activities/leads/${leadId}/meetings`, data),
+    api.post(`/activities/${leadId}/meetings`, data),
   
   updateMeeting: (meetingId: string, data: Partial<CreateMeetingData>) =>
     api.put(`/activities/meetings/${meetingId}`, data),
@@ -151,12 +155,36 @@ export const activitiesApi = {
     api.delete(`/activities/meetings/${meetingId}`),
   
   // Calls
+  getCall: (callId: string) =>
+    api.get(`/activities/calls/${callId}`),
+  
   createCall: (leadId: string, data: CreateCallData) =>
-    api.post(`/activities/leads/${leadId}/calls`, data),
+    api.post(`/activities/${leadId}/calls`, data),
+  
+  updateCall: (callId: string, data: Partial<CreateCallData>) =>
+    api.put(`/activities/calls/${callId}`, data),
+  
+  completeCall: (callId: string, result?: string, notes?: string) =>
+    api.put(`/activities/calls/${callId}/complete`, { result, notes }),
+  
+  missCall: (callId: string) =>
+    api.put(`/activities/calls/${callId}/miss`),
+  
+  deleteCall: (callId: string) =>
+    api.delete(`/activities/calls/${callId}`),
   
   // Emails
+  getEmail: (emailId: string) =>
+    api.get(`/activities/emails/${emailId}`),
+  
   createEmail: (leadId: string, data: CreateEmailData) =>
-    api.post(`/activities/leads/${leadId}/emails`, data),
+    api.post(`/activities/${leadId}/emails`, data),
+  
+  sendEmail: (emailId: string) =>
+    api.post(`/activities/emails/${emailId}/send`),
+  
+  deleteEmail: (emailId: string) =>
+    api.delete(`/activities/emails/${emailId}`),
 };
 
 // Team API
@@ -261,23 +289,24 @@ export interface CreateMeetingData {
   endTime: string;
   timezone?: string;
   location?: string;
+  meetingLink?: string;
   attendees?: string[];
   reminderMinutes?: number;
 }
 
 export interface CreateCallData {
   direction: 'INBOUND' | 'OUTBOUND';
-  status: 'COMPLETED' | 'MISSED' | 'VOICEMAIL';
+  scheduledAt: string;
   duration?: number;
-  notes?: string;
+  reminderMinutes?: number;
 }
 
 export interface CreateEmailData {
-  subject: string;
-  body: string;
-  recipients: string[];
+  to: string[];
   cc?: string[];
   bcc?: string[];
+  subject: string;
+  body: string;
   scheduledAt?: string;
 }
 

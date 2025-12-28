@@ -1,10 +1,32 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/lib/auth-context';
 import { Eye, EyeOff, Loader2 } from 'lucide-react';
 import { authApi } from '@/lib/api';
+import Cookies from 'js-cookie';
+
+type CookieOptions = {
+  domain?: string;
+  sameSite: 'lax' | 'strict' | 'none' | undefined;
+  secure: boolean;
+};
+
+const getCookieOptions = (): CookieOptions => {
+  if (typeof window !== 'undefined') {
+    const hostname = window.location.hostname;
+    const parts = hostname.split('.');
+    if (parts.length > 2) {
+      return {
+        domain: parts.slice(-2).join('.'),
+        sameSite: 'lax',
+        secure: window.location.protocol === 'https:'
+      };
+    }
+  }
+  return { sameSite: 'lax', secure: true };
+};
 
 export default function LoginPage() {
   const { login } = useAuth();
@@ -14,6 +36,18 @@ export default function LoginPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [error, setError] = useState('');
+
+  // Clear any existing cookies when login page loads
+  useEffect(() => {
+    const cookieOptions = getCookieOptions();
+    Cookies.remove('accessToken', cookieOptions);
+    Cookies.remove('refreshToken', cookieOptions);
+    Cookies.remove('user', cookieOptions);
+    // Also try without domain option
+    Cookies.remove('accessToken');
+    Cookies.remove('refreshToken');
+    Cookies.remove('user');
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

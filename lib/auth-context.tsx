@@ -98,10 +98,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const login = async (email: string, password: string) => {
+    // Clear any existing cookies first
+    const cookieOptions = getCookieOptions();
+    Cookies.remove('accessToken', cookieOptions);
+    Cookies.remove('refreshToken', cookieOptions);
+    Cookies.remove('user', cookieOptions);
+    // Also try removing without domain option (for cookies set incorrectly)
+    Cookies.remove('accessToken');
+    Cookies.remove('refreshToken');
+    Cookies.remove('user');
+    
     const response = await authApi.signIn(email, password);
     const { user: userData, accessToken, refreshToken } = response.data.data;
     
-    const cookieOptions = getCookieOptions();
     Cookies.set('accessToken', accessToken, { expires: 1, ...cookieOptions });
     Cookies.set('refreshToken', refreshToken, { expires: 7, ...cookieOptions });
     Cookies.set('user', JSON.stringify(userData), { expires: 7, ...cookieOptions });
@@ -111,10 +120,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const register = async (data: { email: string; password: string; fullName: string }) => {
+    // Clear any existing cookies first
+    const cookieOptions = getCookieOptions();
+    Cookies.remove('accessToken', cookieOptions);
+    Cookies.remove('refreshToken', cookieOptions);
+    Cookies.remove('user', cookieOptions);
+    // Also try removing without domain option (for cookies set incorrectly)
+    Cookies.remove('accessToken');
+    Cookies.remove('refreshToken');
+    Cookies.remove('user');
+    
     const response = await authApi.signUp(data);
     const { user: userData, accessToken, refreshToken } = response.data.data;
     
-    const cookieOptions = getCookieOptions();
     Cookies.set('accessToken', accessToken, { expires: 1, ...cookieOptions });
     Cookies.set('refreshToken', refreshToken, { expires: 7, ...cookieOptions });
     Cookies.set('user', JSON.stringify(userData), { expires: 7, ...cookieOptions });
@@ -134,6 +152,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       Cookies.remove('accessToken', cookieOptions);
       Cookies.remove('refreshToken', cookieOptions);
       Cookies.remove('user', cookieOptions);
+      // Also try removing without domain option (for cookies set incorrectly)
+      Cookies.remove('accessToken');
+      Cookies.remove('refreshToken');
+      Cookies.remove('user');
       setUser(null);
       router.push('/login');
     }

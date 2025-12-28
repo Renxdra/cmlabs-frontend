@@ -49,8 +49,17 @@ function AuthCallbackContent() {
       return;
     }
 
-    // Set cookies with proper options
+    // Clear any existing cookies first
     const cookieOptions = getCookieOptions();
+    Cookies.remove('accessToken', cookieOptions);
+    Cookies.remove('refreshToken', cookieOptions);
+    Cookies.remove('user', cookieOptions);
+    // Also try without domain option
+    Cookies.remove('accessToken');
+    Cookies.remove('refreshToken');
+    Cookies.remove('user');
+
+    // Set cookies with proper options
     Cookies.set('accessToken', accessToken, { expires: 1, ...cookieOptions });
     Cookies.set('refreshToken', refreshToken, { expires: 7, ...cookieOptions });
     

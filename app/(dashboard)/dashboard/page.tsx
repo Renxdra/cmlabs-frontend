@@ -85,9 +85,26 @@ interface RecentDeal {
 interface UpcomingActivity {
   id: string;
   type: string;
-  title: string;
-  leadTitle: string;
-  startTime: string;
+  // Meeting fields
+  title?: string;
+  startTime?: string;
+  endTime?: string;
+  location?: string;
+  // Call fields
+  direction?: string;
+  scheduledAt?: string;
+  // Email fields
+  subject?: string;
+  // Invoice fields
+  invoiceNumber?: string;
+  dueDate?: string;
+  totalAmount?: number;
+  status?: string;
+  // Common lead info
+  lead?: {
+    id: string;
+    title: string;
+  };
 }
 
 const COLORS = ['#5A4FB5', '#CAA9FF', '#C7FB00', '#2D8EFF', '#FFAB00', '#257047'];
@@ -391,28 +408,74 @@ export default function DashboardPage() {
             {upcomingActivities.length === 0 ? (
               <p className="text-sm text-muted text-center py-8">No upcoming activities</p>
             ) : (
-              upcomingActivities.map((activity) => (
-                <div
-                  key={activity.id}
-                  className="flex items-center gap-3 p-3 border border-gray-100 rounded-xl"
-                >
-                  <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
-                    <Calendar className="w-5 h-5 text-primary" />
+              upcomingActivities.map((activity) => {
+                // Get activity title based on type
+                const getActivityTitle = () => {
+                  switch (activity.type) {
+                    case 'MEETING':
+                      return activity.title || 'Meeting';
+                    case 'CALL':
+                      return `${activity.direction === 'OUTGOING' ? 'Outgoing' : 'Incoming'} Call`;
+                    case 'EMAIL':
+                      return activity.subject || 'Email';
+                    case 'INVOICE':
+                      return `Invoice ${activity.invoiceNumber || ''}`;
+                    default:
+                      return activity.type;
+                  }
+                };
+
+                // Get activity date based on type
+                const getActivityDate = () => {
+                  const dateStr = activity.startTime || activity.scheduledAt || activity.dueDate;
+                  if (!dateStr) return '-';
+                  return new Date(dateStr).toLocaleDateString('id-ID', {
+                    day: 'numeric',
+                    month: 'short',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  });
+                };
+
+                // Get activity type badge color
+                const getTypeColor = () => {
+                  switch (activity.type) {
+                    case 'MEETING':
+                      return 'bg-blue-100 text-blue-600';
+                    case 'CALL':
+                      return 'bg-green-100 text-green-600';
+                    case 'EMAIL':
+                      return 'bg-purple-100 text-purple-600';
+                    case 'INVOICE':
+                      return 'bg-orange-100 text-orange-600';
+                    default:
+                      return 'bg-gray-100 text-gray-600';
+                  }
+                };
+
+                return (
+                  <div
+                    key={`${activity.type}-${activity.id}`}
+                    className="flex items-center gap-3 p-3 border border-gray-100 rounded-xl"
+                  >
+                    <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
+                      <Calendar className="w-5 h-5 text-primary" />
+                    </div>
+                    <div className="flex-1">
+                      <div className="flex items-center gap-2">
+                        <p className="font-medium text-sm">{getActivityTitle()}</p>
+                        <span className={`text-xs px-2 py-0.5 rounded-full ${getTypeColor()}`}>
+                          {activity.type}
+                        </span>
+                      </div>
+                      <p className="text-xs text-muted">{activity.lead?.title || '-'}</p>
+                    </div>
+                    <p className="text-xs text-muted">
+                      {getActivityDate()}
+                    </p>
                   </div>
-                  <div className="flex-1">
-                    <p className="font-medium text-sm">{activity.title}</p>
-                    <p className="text-xs text-muted">{activity.leadTitle}</p>
-                  </div>
-                  <p className="text-xs text-muted">
-                    {new Date(activity.startTime).toLocaleDateString('id-ID', {
-                      day: 'numeric',
-                      month: 'short',
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}
-                  </p>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
         </div>

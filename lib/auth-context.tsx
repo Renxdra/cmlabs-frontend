@@ -34,6 +34,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     checkAuth();
+    const handleFocus = () => {
+      checkAuth();
+    };
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === 'accessToken' || e.key === 'user' || e.key === 'refreshToken') {
+        checkAuth();
+      }
+    };
+
+    window.addEventListener('focus', handleFocus);
+    window.addEventListener('storage', handleStorage);
+
+    return () => {
+      window.removeEventListener('focus', handleFocus);
+      window.removeEventListener('storage', handleStorage);
+    };
   }, []);
 
   type CookieOptions = {
@@ -108,9 +124,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch (error) {
       console.error('Logout error:', error);
     } finally {
-      Cookies.remove('accessToken');
-      Cookies.remove('refreshToken');
-      Cookies.remove('user');
+      // Remove cookies with domain option
+      const cookieOptions = getCookieOptions();
+      Cookies.remove('accessToken', cookieOptions);
+      Cookies.remove('refreshToken', cookieOptions);
+      Cookies.remove('user', cookieOptions);
       setUser(null);
       router.push('/login');
     }

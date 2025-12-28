@@ -67,7 +67,7 @@ function AuthCallbackContent() {
     // Since we don't have user data in the callback, we'll fetch it
     const fetchUserData = async () => {
       try {
-        const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
+        const API_URL = process.env.NEXT_PUBLIC_API_URL;
         const response = await fetch(`${API_URL}/auth/me`, {
           headers: {
             Authorization: `Bearer ${accessToken}`,

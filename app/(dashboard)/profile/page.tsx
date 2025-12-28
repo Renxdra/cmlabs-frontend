@@ -87,7 +87,7 @@ export default function ProfilePage() {
 
   const fetchGoogleStatus = async () => {
     try {
-      const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
+      const API_URL = process.env.NEXT_PUBLIC_API_URL;
       const response = await fetch(`${API_URL}/google/status`, {
         headers: {
           Authorization: `Bearer ${document.cookie.split('accessToken=')[1]?.split(';')[0]}`,
@@ -128,7 +128,7 @@ export default function ProfilePage() {
     setMessage(null);
 
     try {
-      const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
+      const API_URL = process.env.NEXT_PUBLIC_API_URL;
       const response = await fetch(`${API_URL}/google/unlink`, {
         method: 'DELETE',
         headers: {

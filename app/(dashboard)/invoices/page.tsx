@@ -44,6 +44,7 @@ export default function InvoicesPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState('');
   const [showAddModal, setShowAddModal] = useState(false);
+  const [selectedInvoice, setSelectedInvoice] = useState<string | null>(null);
 
   useEffect(() => {
     fetchInvoices();
@@ -54,7 +55,8 @@ export default function InvoicesPage() {
     try {
       const params = statusFilter ? { status: statusFilter } : {};
       const response = await invoicesApi.getAll(params);
-      setInvoices(Array.isArray(response.data.data) ? response.data.data : []);
+      const invoicesData = response.data.data?.invoices || response.data.data || [];
+      setInvoices(Array.isArray(invoicesData) ? invoicesData : []);
     } catch (error) {
       console.error('Error fetching invoices:', error);
       setInvoices([]);
@@ -75,9 +77,11 @@ export default function InvoicesPage() {
   const handleStatusChange = async (id: string, status: string) => {
     try {
       await invoicesApi.updateStatus(id, status);
-      fetchInvoices();
-    } catch (error) {
+      await fetchInvoices();
+    } catch (error: any) {
       console.error('Error updating invoice status:', error);
+      const errorMessage = error.response?.data?.message || 'Failed to update invoice status';
+      alert(errorMessage);
     }
   };
 
@@ -233,7 +237,11 @@ export default function InvoicesPage() {
                   </td>
                   <td className="px-5 py-4">
                     <div className="flex items-center gap-2">
-                      <button className="p-2 hover:bg-gray-100 rounded-lg text-gray-500" title="View">
+                      <button 
+                        onClick={() => setSelectedInvoice(invoice.id)}
+                        className="p-2 hover:bg-gray-100 rounded-lg text-gray-500" 
+                        title="View"
+                      >
                         <Eye className="w-4 h-4" />
                       </button>
                       {invoice.status === 'DRAFT' && (
@@ -274,6 +282,14 @@ export default function InvoicesPage() {
           }}
         />
       )}
+
+      {/* View Invoice Modal */}
+      {selectedInvoice && (
+        <ViewInvoiceModal
+          invoiceId={selectedInvoice}
+          onClose={() => setSelectedInvoice(null)}
+        />
+      )}
     </div>
   );
 }
@@ -296,11 +312,11 @@ function AddInvoiceModal({
     taxRate: 10,
   });
   const [items, setItems] = useState([
-    { itemName: '', description: '', quantity: 1, unitPrice: 0 },
+    { itemName: '', quantity: 1, unitPrice: 0 },
   ]);
 
   const addItem = () => {
-    setItems([...items, { itemName: '', description: '', quantity: 1, unitPrice: 0 }]);
+    setItems([...items, { itemName: '', quantity: 1, unitPrice: 0 }]);
   };
 
   const removeItem = (index: number) => {
@@ -324,17 +340,32 @@ function AddInvoiceModal({
     setIsLoading(true);
 
     try {
+      const validItems = items
+        .filter((item) => item.itemName.trim() && item.quantity > 0 && item.unitPrice > 0)
+        .map(({ itemName, quantity, unitPrice }) => ({
+          itemName: itemName.trim(),
+          quantity: Number(quantity),
+          unitPrice: Number(unitPrice),
+        }));
+
+      if (validItems.length === 0) {
+        alert('Please add at least one valid item');
+        setIsLoading(false);
+        return;
+      }
+
       await invoicesApi.create({
         leadId: formData.leadId,
         invoiceDate: formData.invoiceDate,
         dueDate: formData.dueDate,
         notes: formData.notes || undefined,
         taxRate: formData.taxRate,
-        items: items.filter((item) => item.itemName && item.unitPrice > 0),
+        items: validItems,
       });
       onSuccess();
     } catch (error) {
       console.error('Error creating invoice:', error);
+      alert('Failed to create invoice. Please check all fields.');
     } finally {
       setIsLoading(false);
     }
@@ -421,7 +452,7 @@ function AddInvoiceModal({
                       placeholder="Qty"
                       min="1"
                       value={item.quantity}
-                      onChange={(e) => updateItem(index, 'quantity', parseInt(e.target.value))}
+                      onChange={(e) => updateItem(index, 'quantity', parseInt(e.target.value) || 1)}
                       className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/20"
                     />
                   </div>
@@ -430,8 +461,9 @@ function AddInvoiceModal({
                       type="number"
                       placeholder="Price"
                       min="0"
+                      step="0.01"
                       value={item.unitPrice}
-                      onChange={(e) => updateItem(index, 'unitPrice', parseInt(e.target.value))}
+                      onChange={(e) => updateItem(index, 'unitPrice', parseFloat(e.target.value) || 0)}
                       className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/20"
                     />
                   </div>
@@ -492,6 +524,164 @@ function AddInvoiceModal({
             </button>
           </div>
         </form>
+      </div>
+    </div>
+  );
+}
+
+function ViewInvoiceModal({
+  invoiceId,
+  onClose,
+}: {
+  invoiceId: string;
+  onClose: () => void;
+}) {
+  const [invoice, setInvoice] = useState<any>(null);
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    fetchInvoice();
+  }, [invoiceId]);
+
+  const fetchInvoice = async () => {
+    try {
+      const response = await invoicesApi.getById(invoiceId);
+      setInvoice(response.data.data);
+    } catch (error) {
+      console.error('Error fetching invoice:', error);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  if (isLoading) {
+    return (
+      <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+        <div className="bg-white rounded-2xl p-8">
+          <Loader2 className="w-8 h-8 animate-spin text-primary" />
+        </div>
+      </div>
+    );
+  }
+
+  if (!invoice) {
+    return null;
+  }
+
+  return (
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+      <div className="bg-white rounded-2xl w-full max-w-3xl max-h-[90vh] overflow-y-auto">
+        <div className="flex items-center justify-between p-6 border-b border-gray-100">
+          <h2 className="text-xl font-bold">Invoice Details</h2>
+          <button onClick={onClose} className="p-2 hover:bg-gray-100 rounded-lg">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="p-6 space-y-6">
+          {/* Header Info */}
+          <div className="grid grid-cols-2 gap-6">
+            <div>
+              <p className="text-sm text-muted mb-1">Invoice Number</p>
+              <p className="font-semibold">{invoice.invoiceNumber}</p>
+            </div>
+            <div>
+              <p className="text-sm text-muted mb-1">Status</p>
+              <span
+                className={`inline-block px-2.5 py-1 rounded-full text-xs font-medium ${
+                  invoice.status === 'DRAFT'
+                    ? 'bg-gray-100 text-gray-600'
+                    : invoice.status === 'SENT'
+                    ? 'bg-blue-100 text-blue-600'
+                    : 'bg-green-100 text-green-600'
+                }`}
+              >
+                {invoice.status}
+              </span>
+            </div>
+            <div>
+              <p className="text-sm text-muted mb-1">Invoice Date</p>
+              <p className="font-semibold">{formatDate(invoice.invoiceDate)}</p>
+            </div>
+            <div>
+              <p className="text-sm text-muted mb-1">Due Date</p>
+              <p className="font-semibold">{formatDate(invoice.dueDate)}</p>
+            </div>
+          </div>
+
+          {/* Lead Info */}
+          {invoice.lead && (
+            <div className="p-4 bg-gray-50 rounded-xl">
+              <p className="text-sm text-muted mb-2">Lead / Company</p>
+              <p className="font-semibold">{invoice.lead.title}</p>
+              {invoice.lead.companyName && (
+                <p className="text-sm text-muted">{invoice.lead.companyName}</p>
+              )}
+            </div>
+          )}
+
+          {/* Items */}
+          <div>
+            <p className="text-sm font-semibold text-muted mb-3">Items</p>
+            <div className="border border-gray-200 rounded-xl overflow-hidden">
+              <table className="w-full">
+                <thead className="bg-gray-50">
+                  <tr>
+                    <th className="text-left text-xs font-semibold text-muted px-4 py-3">Item</th>
+                    <th className="text-right text-xs font-semibold text-muted px-4 py-3">Qty</th>
+                    <th className="text-right text-xs font-semibold text-muted px-4 py-3">Price</th>
+                    <th className="text-right text-xs font-semibold text-muted px-4 py-3">Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {invoice.items?.map((item: any, index: number) => (
+                    <tr key={index} className="border-t border-gray-100">
+                      <td className="px-4 py-3 text-sm">{item.itemName}</td>
+                      <td className="px-4 py-3 text-sm text-right">{item.quantity}</td>
+                      <td className="px-4 py-3 text-sm text-right">{formatCurrency(item.unitPrice)}</td>
+                      <td className="px-4 py-3 text-sm text-right font-semibold">
+                        {formatCurrency(item.totalPrice)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Totals */}
+          <div className="border-t border-gray-200 pt-4 space-y-2">
+            <div className="flex justify-between text-sm">
+              <span className="text-muted">Subtotal</span>
+              <span className="font-semibold">{formatCurrency(invoice.subtotal)}</span>
+            </div>
+            <div className="flex justify-between text-sm">
+              <span className="text-muted">Tax ({invoice.taxRate}%)</span>
+              <span className="font-semibold">{formatCurrency(invoice.taxAmount)}</span>
+            </div>
+            <div className="flex justify-between text-lg font-bold pt-2 border-t border-gray-200">
+              <span>Total</span>
+              <span>{formatCurrency(invoice.totalAmount)}</span>
+            </div>
+          </div>
+
+          {/* Notes */}
+          {invoice.notes && (
+            <div className="p-4 bg-gray-50 rounded-xl">
+              <p className="text-sm text-muted mb-1">Notes</p>
+              <p className="text-sm">{invoice.notes}</p>
+            </div>
+          )}
+        </div>
+
+        <div className="flex justify-end gap-3 p-6 border-t border-gray-100">
+          <button
+            onClick={onClose}
+            className="px-5 py-2.5 border border-gray-200 rounded-xl text-sm font-medium hover:bg-gray-50"
+          >
+            Close
+          </button>
+        </div>
       </div>
     </div>
   );

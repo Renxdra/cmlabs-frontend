@@ -242,7 +242,10 @@ export const invoicesApi = {
   
   getById: (id: string) => api.get(`/invoices/${id}`),
   
-  create: (data: CreateInvoiceData) => api.post('/invoices', data),
+  create: (data: CreateInvoiceData) => {
+    const { leadId, ...invoiceData } = data;
+    return api.post(`/invoices/lead/${leadId}`, invoiceData);
+  },
   
   update: (id: string, data: Partial<CreateInvoiceData>) =>
     api.put(`/invoices/${id}`, data),
@@ -353,7 +356,6 @@ export interface CreateInvoiceData {
   dueDate: string;
   items: {
     itemName: string;
-    description?: string;
     quantity: number;
     unitPrice: number;
   }[];

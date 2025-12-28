@@ -13,6 +13,27 @@ interface User {
   status: string;
 }
 
+type CookieOptions = {
+  domain?: string;
+  sameSite: 'lax' | 'strict' | 'none' | undefined;
+  secure: boolean;
+};
+
+const getCookieOptions = (): CookieOptions => {
+  if (typeof window !== 'undefined') {
+    const hostname = window.location.hostname;
+    const parts = hostname.split('.');
+    if (parts.length > 2) {
+      return {
+        domain: parts.slice(-2).join('.'),
+        sameSite: 'lax',
+        secure: window.location.protocol === 'https:'
+      };
+    }
+  }
+  return { sameSite: 'lax', secure: true };
+};
+
 function AuthCallbackContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -28,9 +49,10 @@ function AuthCallbackContent() {
       return;
     }
 
-    // Set cookies
-    Cookies.set('accessToken', accessToken, { expires: 1 });
-    Cookies.set('refreshToken', refreshToken, { expires: 7 });
+    // Set cookies with proper options
+    const cookieOptions = getCookieOptions();
+    Cookies.set('accessToken', accessToken, { expires: 1, ...cookieOptions });
+    Cookies.set('refreshToken', refreshToken, { expires: 7, ...cookieOptions });
     
     // For new users, we need to get the user data
     // Since we don't have user data in the callback, we'll fetch it
@@ -50,7 +72,13 @@ function AuthCallbackContent() {
         const data = await response.json();
         const userData = data.data;
 
-        Cookies.set('user', JSON.stringify(userData), { expires: 7 });
+        Cookies.set('user', JSON.stringify(userData), { expires: 7, ...cookieOptions });
+
+        // Trigger custom cookie change event to notify AuthContext
+        window.dispatchEvent(new Event('cookieChange'));
+        
+        // Force a small delay to ensure cookies are properly set and context updated
+        await new Promise(resolve => setTimeout(resolve, 200));
 
         // Redirect based on user status
         if (isNewUser || userData.status === 'ONBOARDING') {

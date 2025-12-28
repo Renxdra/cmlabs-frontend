@@ -42,13 +42,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         checkAuth();
       }
     };
+    const handleCookieChange = () => {
+      checkAuth();
+    };
 
     window.addEventListener('focus', handleFocus);
     window.addEventListener('storage', handleStorage);
+    window.addEventListener('cookieChange', handleCookieChange);
 
     return () => {
       window.removeEventListener('focus', handleFocus);
       window.removeEventListener('storage', handleStorage);
+      window.removeEventListener('cookieChange', handleCookieChange);
     };
   }, []);
 

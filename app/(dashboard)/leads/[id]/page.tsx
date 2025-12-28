@@ -82,7 +82,7 @@ interface Activity {
   user?: { fullName: string };
 }
 
-type ModalType = 'note' | 'meeting' | 'call' | 'email' | 'view' | null;
+type ModalType = 'note' | 'meeting' | 'call' | 'email' | 'edit' | 'view' | null;
 
 interface SelectedActivity {
   id: string;
@@ -102,6 +102,25 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [selectedActivity, setSelectedActivity] = useState<SelectedActivity | null>(null);
   const [isEditing, setIsEditing] = useState(false);
+  const [showEditModal, setShowEditModal] = useState(false);
+
+  // Edit lead form state
+  const [editForm, setEditForm] = useState({
+    title: '',
+    value: 0,
+    currency: 'USD',
+    stage: '',
+    priority: 'MEDIUM',
+    labels: [] as string[],
+    companyName: '',
+    contactPerson: '',
+    contactEmail: '',
+    contactPhone: '',
+    source: '',
+    dueDate: '',
+    description: '',
+    labelInput: '',
+  });
 
   // Form states
   const [noteContent, setNoteContent] = useState('');
@@ -361,6 +380,67 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
     }
   };
 
+  const handleEditClick = () => {
+    if (lead) {
+      setEditForm({
+        title: lead.title || '',
+        value: lead.value || 0,
+        currency: lead.currency || 'USD',
+        stage: lead.stage || '',
+        priority: lead.priority || 'MEDIUM',
+        labels: lead.labels || [],
+        companyName: lead.companyName || '',
+        contactPerson: lead.contactPerson || '',
+        contactEmail: lead.contactEmail || '',
+        contactPhone: lead.contactPhone || '',
+        source: lead.source || '',
+        dueDate: lead.dueDate ? lead.dueDate.split('T')[0] : '',
+        description: lead.description || '',
+        labelInput: '',
+      });
+      setShowEditModal(true);
+    }
+  };
+
+  const handleSaveLead = async () => {
+    if (!editForm.title) return;
+    setIsSubmitting(true);
+    try {
+      await leadsApi.update(id, {
+        title: editForm.title,
+        value: editForm.value,
+        currency: editForm.currency,
+        stage: editForm.stage,
+        priority: editForm.priority,
+        labels: editForm.labels,
+        companyName: editForm.companyName,
+        contactPerson: editForm.contactPerson,
+        contactEmail: editForm.contactEmail,
+        contactPhone: editForm.contactPhone,
+        source: editForm.source,
+        dueDate: editForm.dueDate || undefined,
+        description: editForm.description,
+      });
+      setShowEditModal(false);
+      fetchLeadData();
+    } catch (error) {
+      console.error('Error updating lead:', error);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleAddLabel = () => {
+    const label = editForm.labelInput.trim();
+    if (label && !editForm.labels.includes(label)) {
+      setEditForm({ ...editForm, labels: [...editForm.labels, label], labelInput: '' });
+    }
+  };
+
+  const handleRemoveLabel = (labelToRemove: string) => {
+    setEditForm({ ...editForm, labels: editForm.labels.filter(l => l !== labelToRemove) });
+  };
+
   const getActivityIcon = (type: string) => {
     const activityType = type?.toLowerCase();
     switch (activityType) {
@@ -429,7 +509,10 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
           </div>
         </div>
         <div className="flex items-center gap-3">
-          <button className="flex items-center gap-2 px-4 py-2 border border-gray-200 rounded-xl text-sm hover:bg-gray-50">
+          <button
+            onClick={handleEditClick}
+            className="flex items-center gap-2 px-4 py-2 border border-gray-200 rounded-xl text-sm hover:bg-gray-50"
+          >
             <Edit className="w-4 h-4" />
             Edit
           </button>
@@ -1146,6 +1229,210 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
               >
                 {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
                 {emailForm.scheduledAt ? 'Schedule Email' : 'Send Email'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Lead Modal */}
+      {showEditModal && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-2xl w-full max-w-2xl p-5 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="font-semibold">Edit Lead</h3>
+              <button onClick={() => setShowEditModal(false)} className="p-2 hover:bg-gray-100 rounded-lg">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium mb-1">Title *</label>
+                  <input
+                    type="text"
+                    value={editForm.title}
+                    onChange={(e) => setEditForm({ ...editForm, title: e.target.value })}
+                    className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20"
+                    placeholder="Lead title"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium mb-1">Value</label>
+                  <input
+                    type="number"
+                    value={editForm.value}
+                    onChange={(e) => setEditForm({ ...editForm, value: parseFloat(e.target.value) || 0 })}
+                    className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20"
+                    placeholder="0"
+                    min="0"
+                    step="0.01"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium mb-1">Currency</label>
+                  <select
+                    value={editForm.currency}
+                    onChange={(e) => setEditForm({ ...editForm, currency: e.target.value })}
+                    className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20"
+                  >
+                    <option value="USD">USD</option>
+                    <option value="EUR">EUR</option>
+                    <option value="GBP">GBP</option>
+                    <option value="IDR">IDR</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium mb-1">Priority</label>
+                  <select
+                    value={editForm.priority}
+                    onChange={(e) => setEditForm({ ...editForm, priority: e.target.value })}
+                    className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20"
+                  >
+                    {LEAD_PRIORITIES.map((priority) => (
+                      <option key={priority.key} value={priority.key}>{priority.label}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label className="block text-sm font-medium mb-1">Stage</label>
+                <select
+                  value={editForm.stage}
+                  onChange={(e) => setEditForm({ ...editForm, stage: e.target.value })}
+                  className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20"
+                >
+                  <option value="">Select Stage</option>
+                  {LEAD_STAGES.map((stage) => (
+                    <option key={stage.key} value={stage.key}>{stage.label}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm font-medium mb-1">Source</label>
+                <input
+                  type="text"
+                  value={editForm.source}
+                  onChange={(e) => setEditForm({ ...editForm, source: e.target.value })}
+                  className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20"
+                  placeholder="e.g., Website, Referral, Cold Call"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium mb-1">Company Name</label>
+                  <input
+                    type="text"
+                    value={editForm.companyName}
+                    onChange={(e) => setEditForm({ ...editForm, companyName: e.target.value })}
+                    className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20"
+                    placeholder="Company name"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium mb-1">Contact Person</label>
+                  <input
+                    type="text"
+                    value={editForm.contactPerson}
+                    onChange={(e) => setEditForm({ ...editForm, contactPerson: e.target.value })}
+                    className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20"
+                    placeholder="Contact person name"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium mb-1">Email</label>
+                  <input
+                    type="email"
+                    value={editForm.contactEmail}
+                    onChange={(e) => setEditForm({ ...editForm, contactEmail: e.target.value })}
+                    className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20"
+                    placeholder="email@example.com"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium mb-1">Phone</label>
+                  <input
+                    type="tel"
+                    value={editForm.contactPhone}
+                    onChange={(e) => setEditForm({ ...editForm, contactPhone: e.target.value })}
+                    className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20"
+                    placeholder="+1 234 567 8900"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-sm font-medium mb-1">Due Date</label>
+                <input
+                  type="date"
+                  value={editForm.dueDate}
+                  onChange={(e) => setEditForm({ ...editForm, dueDate: e.target.value })}
+                  className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium mb-1">Labels</label>
+                <div className="flex gap-2 mb-2 flex-wrap">
+                  {editForm.labels.map((label) => (
+                    <span
+                      key={label}
+                      className="px-2 py-1 bg-accent/20 text-gray-700 rounded-full text-xs font-medium flex items-center gap-1"
+                    >
+                      {label}
+                      <button
+                        onClick={() => handleRemoveLabel(label)}
+                        className="hover:text-red-600"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={editForm.labelInput}
+                    onChange={(e) => setEditForm({ ...editForm, labelInput: e.target.value })}
+                    onKeyPress={(e) => e.key === 'Enter' && (e.preventDefault(), handleAddLabel())}
+                    className="flex-1 px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20"
+                    placeholder="Add a label"
+                  />
+                  <button
+                    onClick={handleAddLabel}
+                    className="px-4 py-2 bg-gray-100 rounded-xl text-sm hover:bg-gray-200"
+                  >
+                    Add
+                  </button>
+                </div>
+              </div>
+              <div>
+                <label className="block text-sm font-medium mb-1">Description</label>
+                <textarea
+                  value={editForm.description}
+                  onChange={(e) => setEditForm({ ...editForm, description: e.target.value })}
+                  rows={3}
+                  className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 resize-none"
+                  placeholder="Lead description..."
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-3 mt-6">
+              <button
+                onClick={() => setShowEditModal(false)}
+                className="px-4 py-2 border border-gray-200 rounded-xl text-sm hover:bg-gray-50"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleSaveLead}
+                disabled={isSubmitting || !editForm.title}
+                className="px-4 py-2 bg-primary text-white rounded-xl text-sm font-medium hover:bg-primary/90 disabled:opacity-50 flex items-center gap-2"
+              >
+                {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
+                Save Changes
               </button>
             </div>
           </div>

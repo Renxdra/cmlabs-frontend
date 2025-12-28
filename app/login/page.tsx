@@ -6,6 +6,7 @@ import { useAuth } from '@/lib/auth-context';
 import { Eye, EyeOff, Loader2 } from 'lucide-react';
 import { authApi } from '@/lib/api';
 import Cookies from 'js-cookie';
+import { useSearchParams } from 'next/navigation';
 
 type CookieOptions = {
   domain?: string;
@@ -30,6 +31,7 @@ const getCookieOptions = (): CookieOptions => {
 
 export default function LoginPage() {
   const { login } = useAuth();
+  const searchParams = useSearchParams();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -47,7 +49,15 @@ export default function LoginPage() {
     Cookies.remove('accessToken');
     Cookies.remove('refreshToken');
     Cookies.remove('user');
-  }, []);
+    
+    // Check for error in query params (from Google OAuth redirect)
+    const errorParam = searchParams.get('error');
+    if (errorParam) {
+      setError(decodeURIComponent(errorParam));
+      // Clean up URL
+      window.history.replaceState({}, '', '/login');
+    }
+  }, [searchParams]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

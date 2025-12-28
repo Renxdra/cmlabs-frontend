@@ -25,9 +25,10 @@ export default function NotificationsPage() {
 
   const fetchNotifications = async () => {
     try {
-      const params = filter === 'unread' ? { isRead: false } : {};
+      const params = filter === 'unread' ? { unreadOnly: 'true' } : {};
       const response = await notificationsApi.getAll(params);
-      setNotifications(Array.isArray(response.data.data) ? response.data.data : []);
+      const notificationsData = response.data.data?.notifications || [];
+      setNotifications(Array.isArray(notificationsData) ? notificationsData : []);
     } catch (error) {
       console.error('Error fetching notifications:', error);
       setNotifications([]);

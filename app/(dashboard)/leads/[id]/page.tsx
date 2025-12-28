@@ -14,6 +14,7 @@ import {
   Calendar,
   Edit,
   Trash2,
+  Archive,
   Plus,
   MessageSquare,
   Video,
@@ -43,6 +44,7 @@ interface Lead {
   source?: string;
   dueDate?: string;
   description?: string;
+  isArchived?: boolean;
   createdAt: string;
   updatedAt: string;
   pic?: {
@@ -380,6 +382,22 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
     }
   };
 
+  const handleArchive = async () => {
+    const action = lead?.isArchived ? 'unarchive' : 'archive';
+    const message = lead?.isArchived 
+      ? 'Are you sure you want to unarchive this lead?'
+      : 'Are you sure you want to archive this lead?';
+    
+    if (!confirm(message)) return;
+    
+    try {
+      await leadsApi.bulkAction(action, [id]);
+      router.push('/leads');
+    } catch (error) {
+      console.error(`Error ${action} lead:`, error);
+    }
+  };
+
   const handleEditClick = () => {
     if (lead) {
       setEditForm({
@@ -515,6 +533,13 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
           >
             <Edit className="w-4 h-4" />
             Edit
+          </button>
+          <button
+            onClick={handleArchive}
+            className="flex items-center gap-2 px-4 py-2 border border-gray-200 rounded-xl text-sm hover:bg-gray-50"
+          >
+            <Archive className="w-4 h-4" />
+            {lead.isArchived ? 'Unarchive' : 'Archive'}
           </button>
           <button
             onClick={handleDelete}

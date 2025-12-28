@@ -44,14 +44,27 @@ export default function LeadsPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [showAddModal, setShowAddModal] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [showFilters, setShowFilters] = useState(false);
+  const [showArchived, setShowArchived] = useState(false);
+  const [filters, setFilters] = useState({
+    priority: '',
+    source: '',
+    picId: '',
+  });
 
   useEffect(() => {
     fetchKanbanData();
-  }, []);
+  }, [showArchived, filters]);
 
   const fetchKanbanData = async () => {
     try {
-      const response = await leadsApi.getKanban();
+      const params: any = {};
+      if (showArchived) params.isArchived = 'true';
+      if (filters.priority) params.priority = filters.priority;
+      if (filters.source) params.source = filters.source;
+      if (filters.picId) params.picId = filters.picId;
+      
+      const response = await leadsApi.getKanban(params);
       const data: KanbanData = {};
       
       LEAD_STAGES.forEach((stage) => {
@@ -135,13 +148,23 @@ export default function LeadsPage() {
               className="pl-10 pr-4 py-2 bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/20"
             />
           </div>
-          <button className="flex items-center gap-2 px-4 py-2 bg-white border border-gray-200 rounded-xl text-sm hover:bg-gray-50">
+          <button 
+            onClick={() => setShowFilters(!showFilters)}
+            className={`flex items-center gap-2 px-4 py-2 border rounded-xl text-sm hover:bg-gray-50 ${
+              showFilters ? 'bg-primary text-white hover:bg-primary/90' : 'bg-white border-gray-200'
+            }`}
+          >
             <Filter className="w-4 h-4" />
             Filters
           </button>
-          <button className="flex items-center gap-2 px-4 py-2 bg-white border border-gray-200 rounded-xl text-sm hover:bg-gray-50">
+          <button 
+            onClick={() => setShowArchived(!showArchived)}
+            className={`flex items-center gap-2 px-4 py-2 border rounded-xl text-sm hover:bg-gray-50 ${
+              showArchived ? 'bg-primary text-white hover:bg-primary/90' : 'bg-white border-gray-200'
+            }`}
+          >
             <Archive className="w-4 h-4" />
-            Archive
+            {showArchived ? 'Active Leads' : 'Archive'}
           </button>
           <button
             onClick={() => setShowAddModal(true)}
@@ -152,6 +175,52 @@ export default function LeadsPage() {
           </button>
         </div>
       </div>
+
+      {/* Filter Panel */}
+      {showFilters && (
+        <div className="bg-white border border-gray-200 rounded-2xl p-4 shadow-sm">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Priority</label>
+              <select
+                value={filters.priority}
+                onChange={(e) => setFilters({ ...filters, priority: e.target.value })}
+                className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/20"
+              >
+                <option value="">All Priorities</option>
+                {LEAD_PRIORITIES.map((priority) => (
+                  <option key={priority.key} value={priority.key}>
+                    {priority.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Source</label>
+              <select
+                value={filters.source}
+                onChange={(e) => setFilters({ ...filters, source: e.target.value })}
+                className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/20"
+              >
+                <option value="">All Sources</option>
+                {LEAD_SOURCES.map((source) => (
+                  <option key={source} value={source}>
+                    {source}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="flex items-end">
+              <button
+                onClick={() => setFilters({ priority: '', source: '', picId: '' })}
+                className="w-full px-4 py-2 bg-gray-100 text-gray-700 rounded-lg text-sm font-medium hover:bg-gray-200"
+              >
+                Clear Filters
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Kanban Board */}
       <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4">

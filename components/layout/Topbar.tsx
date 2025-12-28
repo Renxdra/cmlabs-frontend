@@ -1,12 +1,33 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useAuth } from '@/lib/auth-context';
+import { notificationsApi } from '@/lib/api';
+import { useRouter } from 'next/navigation';
 import { Search, Bell, ChevronDown } from 'lucide-react';
 
 export default function Topbar() {
   const { user } = useAuth();
+  const router = useRouter();
   const [searchQuery, setSearchQuery] = useState('');
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  useEffect(() => {
+    fetchUnreadCount();
+    // Poll for new notifications every 30 seconds
+    const interval = setInterval(fetchUnreadCount, 30000);
+    return () => clearInterval(interval);
+  }, []);
+
+  const fetchUnreadCount = async () => {
+    try {
+      const response = await notificationsApi.getAll({ unreadOnly: 'true' });
+      const count = response.data.data?.unreadCount || 0;
+      setUnreadCount(count);
+    } catch (error) {
+      console.error('Error fetching unread count:', error);
+    }
+  };
 
   return (
     <header className="sticky top-0 z-40 bg-white/80 backdrop-blur-md border border-gray-100 rounded-2xl shadow-sm px-4 py-3 mb-4">
@@ -34,9 +55,16 @@ export default function Topbar() {
           </button>
 
           {/* Notifications */}
-          <button className="relative p-2.5 bg-white border border-gray-200 rounded-full hover:bg-gray-50">
+          <button 
+            onClick={() => router.push('/notifications')}
+            className="relative p-2.5 bg-white border border-gray-200 rounded-full hover:bg-gray-50"
+          >
             <Bell className="w-4 h-4 text-gray-600" />
-            <span className="absolute top-1 right-1 w-2 h-2 bg-red-500 rounded-full" />
+            {unreadCount > 0 && (
+              <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] flex items-center justify-center bg-red-500 text-white text-[10px] font-semibold rounded-full px-1">
+                {unreadCount > 99 ? '99+' : unreadCount}
+              </span>
+            )}
           </button>
 
           {/* User */}

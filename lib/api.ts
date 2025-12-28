@@ -131,9 +131,17 @@ export const leadsApi = {
     stage?: string;
     search?: string;
     picId?: string;
+    isArchived?: string;
   }) => api.get('/leads', { params }),
   
-  getKanban: () => api.get('/leads/kanban'),
+  getKanban: (params?: {
+    picId?: string;
+    source?: string;
+    priority?: string;
+    label?: string;
+    search?: string;
+    isArchived?: string;
+  }) => api.get('/leads/kanban', { params }),
   
   getById: (id: string) => api.get(`/leads/${id}`),
   
@@ -147,11 +155,8 @@ export const leadsApi = {
   
   delete: (id: string) => api.delete(`/leads/${id}`),
   
-  bulkDelete: (ids: string[]) => api.post('/leads/bulk/delete', { ids }),
-  
-  bulkMarkWon: (ids: string[]) => api.post('/leads/bulk/mark-won', { ids }),
-  
-  bulkMarkLost: (ids: string[]) => api.post('/leads/bulk/mark-lost', { ids }),
+  bulkAction: (action: string, ids: string[]) => 
+    api.post('/leads/bulk', { action, ids }),
 };
 
 // Activities API
@@ -273,7 +278,7 @@ export const profileApi = {
 
 // Notifications API
 export const notificationsApi = {
-  getAll: (params?: { isRead?: boolean }) =>
+  getAll: (params?: { unreadOnly?: string }) =>
     api.get('/notifications', { params }),
   
   markAsRead: (id: string) => api.patch(`/notifications/${id}/read`),

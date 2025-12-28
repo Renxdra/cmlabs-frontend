@@ -2,8 +2,8 @@
 
 import { useState, useEffect } from 'react';
 import { useAuth } from '@/lib/auth-context';
-import { profileApi } from '@/lib/api';
-import { Loader2, User, Mail, Phone, Building2, FileText, Save, Key } from 'lucide-react';
+import { profileApi, authApi } from '@/lib/api';
+import { Loader2, User, Mail, Phone, Building2, FileText, Save, Key, Link, Unlink } from 'lucide-react';
 
 interface Profile {
   id: string;
@@ -19,12 +19,19 @@ interface Profile {
   createdAt: string;
 }
 
+interface GoogleLinkStatus {
+  isLinked: boolean;
+  email: string;
+}
+
 export default function ProfilePage() {
   const { user, updateUser } = useAuth();
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [googleStatus, setGoogleStatus] = useState<GoogleLinkStatus | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
-  const [activeTab, setActiveTab] = useState<'profile' | 'password' | 'notifications'>('profile');
+  const [isGoogleLoading, setIsGoogleLoading] = useState(false);
+  const [activeTab, setActiveTab] = useState<'profile' | 'password' | 'security'>('profile');
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const [formData, setFormData] = useState({
@@ -57,10 +64,79 @@ export default function ProfilePage() {
         bio: data.bio || '',
         skills: data.skills?.join(', ') || '',
       });
+      
+      // Fetch Google link status
+      await fetchGoogleStatus();
     } catch (error) {
       console.error('Error fetching profile:', error);
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const fetchGoogleStatus = async () => {
+    try {
+      const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
+      const response = await fetch(`${API_URL}/google/status`, {
+        headers: {
+          Authorization: `Bearer ${document.cookie.split('accessToken=')[1]?.split(';')[0]}`,
+        },
+      });
+      if (response.ok) {
+        const data = await response.json();
+        setGoogleStatus(data.data);
+      }
+    } catch (error) {
+      console.error('Error fetching Google status:', error);
+    }
+  };
+
+  const handleLinkGoogle = async () => {
+    setIsGoogleLoading(true);
+    setMessage(null);
+
+    try {
+      const response = await authApi.getGoogleAuthUrl('link');
+      const { authUrl } = response.data.data;
+      
+      // Redirect to Google OAuth
+      window.location.href = authUrl;
+    } catch (error) {
+      console.error('Error linking Google account:', error);
+      setMessage({ type: 'error', text: 'Failed to initiate Google account linking' });
+      setIsGoogleLoading(false);
+    }
+  };
+
+  const handleUnlinkGoogle = async () => {
+    if (!confirm('Are you sure you want to unlink your Google account? You will no longer be able to sign in with Google.')) {
+      return;
+    }
+
+    setIsGoogleLoading(true);
+    setMessage(null);
+
+    try {
+      const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
+      const response = await fetch(`${API_URL}/google/unlink`, {
+        method: 'DELETE',
+        headers: {
+          Authorization: `Bearer ${document.cookie.split('accessToken=')[1]?.split(';')[0]}`,
+        },
+      });
+
+      if (response.ok) {
+        setGoogleStatus({ isLinked: false, email: '' });
+        setMessage({ type: 'success', text: 'Google account unlinked successfully!' });
+      } else {
+        const data = await response.json();
+        setMessage({ type: 'error', text: data.message || 'Failed to unlink Google account' });
+      }
+    } catch (error) {
+      console.error('Error unlinking Google account:', error);
+      setMessage({ type: 'error', text: 'Failed to unlink Google account' });
+    } finally {
+      setIsGoogleLoading(false);
     }
   };
 
@@ -160,6 +236,7 @@ export default function ProfilePage() {
               {[
                 { key: 'profile', label: 'Profile', icon: User },
                 { key: 'password', label: 'Password', icon: Key },
+                { key: 'security', label: 'Security', icon: Link },
               ].map((tab) => (
                 <button
                   key={tab.key}
@@ -377,6 +454,78 @@ export default function ProfilePage() {
                   </button>
                 </div>
               </form>
+            </div>
+          )}
+
+          {activeTab === 'security' && (
+            <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6">
+              <h2 className="text-lg font-semibold mb-6">Connected Accounts</h2>
+              <p className="text-sm text-gray-600 mb-6">
+                Connect your Google account to sign in faster without a password.
+              </p>
+
+              <div className="border border-gray-200 rounded-xl p-4">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-4">
+                    <div className="w-12 h-12 bg-white border border-gray-200 rounded-xl flex items-center justify-center">
+                      <svg className="w-6 h-6" viewBox="0 0 24 24">
+                        <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+                        <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+                        <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
+                        <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
+                      </svg>
+                    </div>
+                    <div>
+                      <h3 className="font-medium">Google</h3>
+                      {googleStatus?.isLinked ? (
+                        <p className="text-sm text-green-600">
+                          <span className="w-2 h-2 bg-green-500 rounded-full inline-block mr-1"></span>
+                          Connected with {googleStatus.email}
+                        </p>
+                      ) : (
+                        <p className="text-sm text-gray-500">Not connected</p>
+                      )}
+                    </div>
+                  </div>
+
+                  {googleStatus?.isLinked ? (
+                    <button
+                      type="button"
+                      onClick={handleUnlinkGoogle}
+                      disabled={isGoogleLoading}
+                      className="flex items-center gap-2 px-4 py-2 border border-red-200 text-red-600 rounded-xl hover:bg-red-50 disabled:opacity-50"
+                    >
+                      {isGoogleLoading ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <Unlink className="w-4 h-4" />
+                      )}
+                      Unlink
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleLinkGoogle}
+                      disabled={isGoogleLoading}
+                      className="flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-xl hover:bg-primary/90 disabled:opacity-50"
+                    >
+                      {isGoogleLoading ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <Link className="w-4 h-4" />
+                      )}
+                      Connect
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="mt-6 p-4 bg-amber-50 border border-amber-200 rounded-xl">
+                <p className="text-sm text-amber-800">
+                  <strong>Note:</strong> You must set a password before unlinking your Google account.
+                  Go to the Password tab to set a password if you haven't already.
+                </p>
+              </div>
             </div>
           )}
         </div>

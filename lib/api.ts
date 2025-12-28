@@ -74,6 +74,10 @@ export const authApi = {
     api.post('/auth/reset-password', { token, password }),
   
   logout: () => api.post('/auth/logout'),
+
+  // Google OAuth
+  getGoogleAuthUrl: (type: 'login' | 'link' = 'login') =>
+    api.get('/google/auth-url', { params: { type } }),
 };
 
 // Dashboard API

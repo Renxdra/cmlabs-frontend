@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { useAuth } from '@/lib/auth-context';
 import { profileApi, authApi } from '@/lib/api';
 import { Loader2, User, Mail, Phone, Building2, FileText, Save, Key, Link, Unlink } from 'lucide-react';
+import { useSearchParams } from 'next/navigation';
 
 interface Profile {
   id: string;
@@ -26,6 +27,7 @@ interface GoogleLinkStatus {
 
 export default function ProfilePage() {
   const { user, updateUser } = useAuth();
+  const searchParams = useSearchParams();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [googleStatus, setGoogleStatus] = useState<GoogleLinkStatus | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -49,8 +51,17 @@ export default function ProfilePage() {
   });
 
   useEffect(() => {
+    // Check if Google link was successful
+    const googleLinked = searchParams.get('googleLinked');
+    if (googleLinked === 'success') {
+      setMessage({ type: 'success', text: 'Google account linked successfully!' });
+      setActiveTab('security');
+      // Clean up URL
+      window.history.replaceState({}, '', '/profile');
+    }
+    
     fetchProfile();
-  }, []);
+  }, [searchParams]);
 
   const fetchProfile = async () => {
     try {

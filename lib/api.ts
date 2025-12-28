@@ -1,7 +1,23 @@
 import axios from 'axios';
 import Cookies from 'js-cookie';
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
+const API_URL = process.env.NEXT_PUBLIC_API_URL;
+
+// Helper function to get cookie options
+const getCookieOptions = () => {
+  if (typeof window !== 'undefined') {
+    const hostname = window.location.hostname;
+    const parts = hostname.split('.');
+    if (parts.length > 2) {
+      return {
+        domain: parts.slice(-2).join('.'),
+        sameSite: 'lax' as const,
+        secure: window.location.protocol === 'https:'
+      };
+    }
+  }
+  return { sameSite: 'lax' as const, secure: true };
+};
 
 const api = axios.create({
   baseURL: API_URL,
@@ -39,7 +55,8 @@ api.interceptors.response.use(
           });
           
           const { accessToken } = response.data.data;
-          Cookies.set('accessToken', accessToken, { expires: 1 });
+          const cookieOptions = getCookieOptions();
+          Cookies.set('accessToken', accessToken, { expires: 1, ...cookieOptions });
           
           originalRequest.headers.Authorization = `Bearer ${accessToken}`;
           return api(originalRequest);

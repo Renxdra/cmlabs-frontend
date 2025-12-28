@@ -36,6 +36,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     checkAuth();
   }, []);
 
+  const getCookieOptions = () => {
+    // Get current hostname for cookie domain
+    if (typeof window !== 'undefined') {
+      const hostname = window.location.hostname;
+      // Extract main domain (e.g., "arxan.app" from "crm.arxan.app")
+      const parts = hostname.split('.');
+      if (parts.length > 2) {
+        // For subdomains like crm.arxan.app, use .arxan.app
+        return {
+          domain: parts.slice(-2).join('.'),
+          sameSite: 'lax',
+          secure: window.location.protocol === 'https:'
+        };
+      }
+    }
+    return { sameSite: 'lax' as const, secure: true };
+  };
+
   const checkAuth = () => {
     const accessToken = Cookies.get('accessToken');
     const userData = Cookies.get('user');
@@ -56,9 +74,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const response = await authApi.signIn(email, password);
     const { user: userData, accessToken, refreshToken } = response.data.data;
     
-    Cookies.set('accessToken', accessToken, { expires: 1 });
-    Cookies.set('refreshToken', refreshToken, { expires: 7 });
-    Cookies.set('user', JSON.stringify(userData), { expires: 7 });
+    const cookieOptions = getCookieOptions();
+    Cookies.set('accessToken', accessToken, { expires: 1, ...cookieOptions });
+    Cookies.set('refreshToken', refreshToken, { expires: 7, ...cookieOptions });
+    Cookies.set('user', JSON.stringify(userData), { expires: 7, ...cookieOptions });
     
     setUser(userData);
     router.push('/dashboard');
@@ -68,9 +87,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const response = await authApi.signUp(data);
     const { user: userData, accessToken, refreshToken } = response.data.data;
     
-    Cookies.set('accessToken', accessToken, { expires: 1 });
-    Cookies.set('refreshToken', refreshToken, { expires: 7 });
-    Cookies.set('user', JSON.stringify(userData), { expires: 7 });
+    const cookieOptions = getCookieOptions();
+    Cookies.set('accessToken', accessToken, { expires: 1, ...cookieOptions });
+    Cookies.set('refreshToken', refreshToken, { expires: 7, ...cookieOptions });
+    Cookies.set('user', JSON.stringify(userData), { expires: 7, ...cookieOptions });
     
     setUser(userData);
     router.push('/dashboard');
@@ -92,7 +112,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const updateUser = (userData: User) => {
     setUser(userData);
-    Cookies.set('user', JSON.stringify(userData), { expires: 7 });
+    const cookieOptions = getCookieOptions();
+    Cookies.set('user', JSON.stringify(userData), { expires: 7, ...cookieOptions });
   };
 
   return (

@@ -36,7 +36,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     checkAuth();
   }, []);
 
-  const getCookieOptions = () => {
+  type CookieOptions = {
+    domain?: string;
+    sameSite: 'lax' | 'strict' | 'none' | undefined;
+    secure: boolean;
+  };
+
+  const getCookieOptions = (): CookieOptions => {
     // Get current hostname for cookie domain
     if (typeof window !== 'undefined') {
       const hostname = window.location.hostname;
@@ -51,7 +57,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         };
       }
     }
-    return { sameSite: 'lax' as const, secure: true };
+    return { sameSite: 'lax', secure: true };
   };
 
   const checkAuth = () => {

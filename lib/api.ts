@@ -4,19 +4,25 @@ import Cookies from 'js-cookie';
 const API_URL = process.env.NEXT_PUBLIC_API_URL;
 
 // Helper function to get cookie options
-const getCookieOptions = () => {
+type CookieOptions = {
+  domain?: string;
+  sameSite: 'lax' | 'strict' | 'none' | undefined;
+  secure: boolean;
+};
+
+const getCookieOptions = (): CookieOptions => {
   if (typeof window !== 'undefined') {
     const hostname = window.location.hostname;
     const parts = hostname.split('.');
     if (parts.length > 2) {
       return {
         domain: parts.slice(-2).join('.'),
-        sameSite: 'lax' as const,
+        sameSite: 'lax',
         secure: window.location.protocol === 'https:'
       };
     }
   }
-  return { sameSite: 'lax' as const, secure: true };
+  return { sameSite: 'lax', secure: true };
 };
 
 const api = axios.create({

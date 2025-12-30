@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { dashboardApi } from '@/lib/api';
+import { dashboardApi, reportsApi } from '@/lib/api';
 import { formatCurrency, formatNumber } from '@/lib/utils';
 import {
   TrendingUp,
@@ -12,6 +12,8 @@ import {
   CheckCircle,
   Calendar,
   ArrowUpRight,
+  Download,
+  Loader2,
 } from 'lucide-react';
 import {
   BarChart,
@@ -118,6 +120,8 @@ export default function DashboardPage() {
   const [recentDeals, setRecentDeals] = useState<RecentDeal[]>([]);
   const [upcomingActivities, setUpcomingActivities] = useState<UpcomingActivity[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [isExporting, setIsExporting] = useState(false);
+  const [showExportMenu, setShowExportMenu] = useState(false);
 
   useEffect(() => {
     fetchDashboardData();
@@ -181,6 +185,47 @@ export default function DashboardPage() {
     }
   };
 
+  const handleExport = async (type: 'leads' | 'deals' | 'invoices', format: 'csv' | 'pdf') => {
+    setIsExporting(true);
+    setShowExportMenu(false);
+    try {
+      const endpoint = format === 'csv' 
+        ? `/reports/export/${type}/csv` 
+        : `/reports/export/${type}/pdf`;
+      
+      const response = await reportsApi.exportLeadsCsv.call(null, {}); // Using existing api pattern
+      
+      // Use fetch with blob for file download
+      const token = document.cookie.split('; ').find(row => row.startsWith('accessToken='))?.split('=')[1];
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL;
+      
+      const fetchResponse = await fetch(`${apiUrl}${endpoint}`, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+        },
+      });
+      
+      if (!fetchResponse.ok) {
+        throw new Error('Export failed');
+      }
+      
+      const blob = await fetchResponse.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${type}-report-${Date.now()}.${format}`;
+      document.body.appendChild(a);
+      a.click();
+      window.URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+    } catch (error) {
+      console.error('Error exporting report:', error);
+      alert('Failed to export report. Please try again.');
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   if (isLoading) {
     return (
       <div className="animate-pulse space-y-6">
@@ -205,10 +250,68 @@ export default function DashboardPage() {
           <h1 className="text-2xl font-bold">Dashboard</h1>
           <p className="text-muted text-sm mt-1">Overview of your sales performance</p>
         </div>
-        <button className="flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-xl font-medium hover:bg-primary/90 transition-colors">
-          <ArrowUpRight className="w-4 h-4" />
-          Export Report
-        </button>
+        <div className="relative">
+          <button 
+            onClick={() => setShowExportMenu(!showExportMenu)}
+            disabled={isExporting}
+            className="flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-xl font-medium hover:bg-primary/90 transition-colors disabled:opacity-50"
+          >
+            {isExporting ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <Download className="w-4 h-4" />
+            )}
+            {isExporting ? 'Exporting...' : 'Export Report'}
+          </button>
+          
+          {showExportMenu && (
+            <div className="absolute right-0 mt-2 w-56 bg-white rounded-xl shadow-lg border border-gray-100 z-50 py-2">
+              <div className="px-3 py-2 text-xs font-semibold text-gray-500 uppercase">Leads Report</div>
+              <button 
+                onClick={() => handleExport('leads', 'csv')}
+                className="w-full px-4 py-2 text-left text-sm hover:bg-gray-50 flex items-center gap-2"
+              >
+                <Download className="w-4 h-4" /> Export as CSV
+              </button>
+              <button 
+                onClick={() => handleExport('leads', 'pdf')}
+                className="w-full px-4 py-2 text-left text-sm hover:bg-gray-50 flex items-center gap-2"
+              >
+                <Download className="w-4 h-4" /> Export as PDF
+              </button>
+              
+              <div className="border-t border-gray-100 my-2"></div>
+              <div className="px-3 py-2 text-xs font-semibold text-gray-500 uppercase">Deals Report</div>
+              <button 
+                onClick={() => handleExport('deals', 'csv')}
+                className="w-full px-4 py-2 text-left text-sm hover:bg-gray-50 flex items-center gap-2"
+              >
+                <Download className="w-4 h-4" /> Export as CSV
+              </button>
+              <button 
+                onClick={() => handleExport('deals', 'pdf')}
+                className="w-full px-4 py-2 text-left text-sm hover:bg-gray-50 flex items-center gap-2"
+              >
+                <Download className="w-4 h-4" /> Export as PDF
+              </button>
+              
+              <div className="border-t border-gray-100 my-2"></div>
+              <div className="px-3 py-2 text-xs font-semibold text-gray-500 uppercase">Invoices Report</div>
+              <button 
+                onClick={() => handleExport('invoices', 'csv')}
+                className="w-full px-4 py-2 text-left text-sm hover:bg-gray-50 flex items-center gap-2"
+              >
+                <Download className="w-4 h-4" /> Export as CSV
+              </button>
+              <button 
+                onClick={() => handleExport('invoices', 'pdf')}
+                className="w-full px-4 py-2 text-left text-sm hover:bg-gray-50 flex items-center gap-2"
+              >
+                <Download className="w-4 h-4" /> Export as PDF
+              </button>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* KPI Cards */}

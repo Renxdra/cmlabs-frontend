@@ -18,6 +18,7 @@ import {
   Eye,
   EyeOff,
 } from 'lucide-react';
+import ConfirmModal from '@/components/ConfirmModal';
 
 interface TeamMember {
   id: string;
@@ -44,6 +45,11 @@ export default function TeamPage() {
   const [roleFilter, setRoleFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [showAddModal, setShowAddModal] = useState(false);
+  const [confirmModal, setConfirmModal] = useState<{
+    isOpen: boolean;
+    memberId: string;
+    memberName: string;
+  }>({ isOpen: false, memberId: '', memberName: '' });
 
   useEffect(() => {
     fetchTeamMembers();
@@ -83,13 +89,17 @@ export default function TeamPage() {
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Are you sure you want to delete this team member?')) return;
     try {
       await teamApi.delete(id);
       fetchTeamMembers();
     } catch (error) {
       console.error('Error deleting member:', error);
     }
+    setConfirmModal({ isOpen: false, memberId: '', memberName: '' });
+  };
+
+  const openDeleteModal = (id: string, name: string) => {
+    setConfirmModal({ isOpen: true, memberId: id, memberName: name });
   };
 
   const getStatusColor = (status: string) => {
@@ -258,7 +268,7 @@ export default function TeamPage() {
                         )}
                       </button>
                       <button
-                        onClick={() => handleDelete(member.id)}
+                        onClick={() => openDeleteModal(member.id, member.fullName)}
                         className="p-2 hover:bg-red-50 rounded-lg text-red-500"
                         title="Delete"
                       >
@@ -284,6 +294,17 @@ export default function TeamPage() {
           existingMembers={members}
         />
       )}
+
+      {/* Confirm Delete Modal */}
+      <ConfirmModal
+        isOpen={confirmModal.isOpen}
+        title="Delete Team Member"
+        message={`Are you sure you want to delete ${confirmModal.memberName}? This action cannot be undone.`}
+        variant="danger"
+        confirmText="Delete Member"
+        onConfirm={() => handleDelete(confirmModal.memberId)}
+        onCancel={() => setConfirmModal({ isOpen: false, memberId: '', memberName: '' })}
+      />
     </div>
   );
 }

@@ -5,6 +5,7 @@ import { useAuth } from '@/lib/auth-context';
 import { profileApi, authApi } from '@/lib/api';
 import { Loader2, User, Mail, Phone, Building2, FileText, Save, Key, Link, Unlink } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
+import ConfirmModal from '@/components/ConfirmModal';
 
 interface Profile {
   id: string;
@@ -35,6 +36,7 @@ export default function ProfilePage() {
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [activeTab, setActiveTab] = useState<'profile' | 'password' | 'security'>('profile');
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [showUnlinkModal, setShowUnlinkModal] = useState(false);
 
   const [formData, setFormData] = useState({
     fullName: '',
@@ -120,10 +122,7 @@ export default function ProfilePage() {
   };
 
   const handleUnlinkGoogle = async () => {
-    if (!confirm('Are you sure you want to unlink your Google account? You will no longer be able to sign in with Google.')) {
-      return;
-    }
-
+    setShowUnlinkModal(false);
     setIsGoogleLoading(true);
     setMessage(null);
 
@@ -502,7 +501,7 @@ export default function ProfilePage() {
                   {googleStatus?.isLinked ? (
                     <button
                       type="button"
-                      onClick={handleUnlinkGoogle}
+                      onClick={() => setShowUnlinkModal(true)}
                       disabled={isGoogleLoading}
                       className="flex items-center gap-2 px-4 py-2 border border-red-200 text-red-600 rounded-xl hover:bg-red-50 disabled:opacity-50"
                     >
@@ -541,6 +540,18 @@ export default function ProfilePage() {
           )}
         </div>
       </div>
+
+      {/* Confirm Unlink Google Modal */}
+      <ConfirmModal
+        isOpen={showUnlinkModal}
+        title="Unlink Google Account"
+        message="Are you sure you want to unlink your Google account? You will no longer be able to sign in with Google."
+        variant="warning"
+        confirmText="Unlink Account"
+        onConfirm={handleUnlinkGoogle}
+        onCancel={() => setShowUnlinkModal(false)}
+        isLoading={isGoogleLoading}
+      />
     </div>
   );
 }

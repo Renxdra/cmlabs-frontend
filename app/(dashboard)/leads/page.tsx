@@ -373,7 +373,7 @@ function AddLeadModal({
   const [isLoading, setIsLoading] = useState(false);
   const [formData, setFormData] = useState<CreateLeadData>({
     title: '',
-    value: 0,
+    value: '' as unknown as number,
     currency: 'IDR',
     stage: 'NEED_IDENTIFIED',
     priority: 'MEDIUM',
@@ -420,11 +420,11 @@ function AddLeadModal({
               <label className="block text-sm font-medium text-gray-700 mb-1">Value *</label>
               <input
                 type="number"
-                value={formData.value}
-                onChange={(e) => setFormData({ ...formData, value: Number(e.target.value) })}
+                value={formData.value === 0 ? '' : formData.value}
+                onChange={(e) => setFormData({ ...formData, value: e.target.value === '' ? 0 : Number(e.target.value) })}
                 required
                 className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20"
-                placeholder="0"
+                placeholder="Enter value"
               />
             </div>
             <div>

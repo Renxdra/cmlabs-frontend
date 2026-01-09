@@ -312,11 +312,11 @@ function AddInvoiceModal({
     taxRate: 10,
   });
   const [items, setItems] = useState([
-    { itemName: '', quantity: 1, unitPrice: 0 },
+    { itemName: '', quantity: 1, unitPrice: '' as unknown as number },
   ]);
 
   const addItem = () => {
-    setItems([...items, { itemName: '', quantity: 1, unitPrice: 0 }]);
+    setItems([...items, { itemName: '', quantity: 1, unitPrice: '' as unknown as number }]);
   };
 
   const removeItem = (index: number) => {
@@ -462,8 +462,8 @@ function AddInvoiceModal({
                       placeholder="Price"
                       min="0"
                       step="0.01"
-                      value={item.unitPrice}
-                      onChange={(e) => updateItem(index, 'unitPrice', parseFloat(e.target.value) || 0)}
+                      value={item.unitPrice === 0 ? '' : item.unitPrice}
+                      onChange={(e) => updateItem(index, 'unitPrice', e.target.value === '' ? 0 : parseFloat(e.target.value))}
                       className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/20"
                     />
                   </div>

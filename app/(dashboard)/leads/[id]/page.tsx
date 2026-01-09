@@ -28,6 +28,7 @@ import {
   CheckCircle,
   XCircle,
 } from 'lucide-react';
+import ConfirmModal from '@/components/ConfirmModal';
 
 interface Lead {
   id: string;
@@ -105,11 +106,21 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
   const [selectedActivity, setSelectedActivity] = useState<SelectedActivity | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
+  
+  // Confirm modal states
+  const [confirmModal, setConfirmModal] = useState<{
+    isOpen: boolean;
+    title: string;
+    message: string;
+    variant: 'danger' | 'warning' | 'info';
+    confirmText: string;
+    onConfirm: () => void;
+  }>({ isOpen: false, title: '', message: '', variant: 'danger', confirmText: 'Confirm', onConfirm: () => {} });
 
   // Edit lead form state
   const [editForm, setEditForm] = useState({
     title: '',
-    value: 0,
+    value: '' as unknown as number,
     currency: 'USD',
     stage: '',
     priority: 'MEDIUM',
@@ -245,14 +256,23 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
     }
   };
 
-  const handleMissCall = async (callId: string) => {
-    if (!confirm('Mark this call as missed?')) return;
-    try {
-      await activitiesApi.missCall(callId);
-      fetchLeadData();
-    } catch (error) {
-      console.error('Error missing call:', error);
-    }
+  const handleMissCall = (callId: string) => {
+    setConfirmModal({
+      isOpen: true,
+      title: 'Mark Call as Missed',
+      message: 'Are you sure you want to mark this call as missed?',
+      variant: 'warning',
+      confirmText: 'Mark as Missed',
+      onConfirm: async () => {
+        try {
+          await activitiesApi.missCall(callId);
+          fetchLeadData();
+        } catch (error) {
+          console.error('Error missing call:', error);
+        }
+        setConfirmModal(prev => ({ ...prev, isOpen: false }));
+      },
+    });
   };
 
   // View activity details
@@ -322,20 +342,29 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
     }
   };
 
-  const handleDeleteActivity = async () => {
-    if (!confirm('Are you sure you want to delete this activity?')) return;
-    try {
-      const type = selectedActivity?.type;
-      if (type === 'note') await activitiesApi.deleteNote(selectedActivity!.id);
-      else if (type === 'meeting') await activitiesApi.deleteMeeting(selectedActivity!.id);
-      else if (type === 'call') await activitiesApi.deleteCall(selectedActivity!.id);
-      else if (type === 'email') await activitiesApi.deleteEmail(selectedActivity!.id);
-      setShowModal(null);
-      setSelectedActivity(null);
-      fetchLeadData();
-    } catch (error) {
-      console.error('Error deleting activity:', error);
-    }
+  const handleDeleteActivity = () => {
+    setConfirmModal({
+      isOpen: true,
+      title: 'Delete Activity',
+      message: 'Are you sure you want to delete this activity? This action cannot be undone.',
+      variant: 'danger',
+      confirmText: 'Delete',
+      onConfirm: async () => {
+        try {
+          const type = selectedActivity?.type;
+          if (type === 'note') await activitiesApi.deleteNote(selectedActivity!.id);
+          else if (type === 'meeting') await activitiesApi.deleteMeeting(selectedActivity!.id);
+          else if (type === 'call') await activitiesApi.deleteCall(selectedActivity!.id);
+          else if (type === 'email') await activitiesApi.deleteEmail(selectedActivity!.id);
+          setShowModal(null);
+          setSelectedActivity(null);
+          fetchLeadData();
+        } catch (error) {
+          console.error('Error deleting activity:', error);
+        }
+        setConfirmModal(prev => ({ ...prev, isOpen: false }));
+      },
+    });
   };
 
   const handleSendEmail = async () => {
@@ -372,30 +401,47 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
     }
   };
 
-  const handleDelete = async () => {
-    if (!confirm('Are you sure you want to delete this lead?')) return;
-    try {
-      await leadsApi.delete(id);
-      router.push('/leads');
-    } catch (error) {
-      console.error('Error deleting lead:', error);
-    }
+  const handleDelete = () => {
+    setConfirmModal({
+      isOpen: true,
+      title: 'Delete Lead',
+      message: 'Are you sure you want to delete this lead? All associated activities, notes, and invoices will also be deleted. This action cannot be undone.',
+      variant: 'danger',
+      confirmText: 'Delete Lead',
+      onConfirm: async () => {
+        try {
+          await leadsApi.delete(id);
+          router.push('/leads');
+        } catch (error) {
+          console.error('Error deleting lead:', error);
+        }
+        setConfirmModal(prev => ({ ...prev, isOpen: false }));
+      },
+    });
   };
 
-  const handleArchive = async () => {
+  const handleArchive = () => {
     const action = lead?.isArchived ? 'unarchive' : 'archive';
     const message = lead?.isArchived 
-      ? 'Are you sure you want to unarchive this lead?'
-      : 'Are you sure you want to archive this lead?';
+      ? 'This will restore the lead to your active leads list.'
+      : 'This will move the lead to your archived leads. You can restore it later.';
     
-    if (!confirm(message)) return;
-    
-    try {
-      await leadsApi.bulkAction(action, [id]);
-      router.push('/leads');
-    } catch (error) {
-      console.error(`Error ${action} lead:`, error);
-    }
+    setConfirmModal({
+      isOpen: true,
+      title: lead?.isArchived ? 'Unarchive Lead' : 'Archive Lead',
+      message,
+      variant: 'warning',
+      confirmText: lead?.isArchived ? 'Unarchive' : 'Archive',
+      onConfirm: async () => {
+        try {
+          await leadsApi.bulkAction(action, [id]);
+          router.push('/leads');
+        } catch (error) {
+          console.error(`Error ${action} lead:`, error);
+        }
+        setConfirmModal(prev => ({ ...prev, isOpen: false }));
+      },
+    });
   };
 
   const handleEditClick = () => {
@@ -1286,10 +1332,10 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
                   <label className="block text-sm font-medium mb-1">Value</label>
                   <input
                     type="number"
-                    value={editForm.value}
-                    onChange={(e) => setEditForm({ ...editForm, value: parseFloat(e.target.value) || 0 })}
+                    value={editForm.value === 0 ? '' : editForm.value}
+                    onChange={(e) => setEditForm({ ...editForm, value: e.target.value === '' ? 0 : parseFloat(e.target.value) })}
                     className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20"
-                    placeholder="0"
+                    placeholder="Enter value"
                     min="0"
                     step="0.01"
                   />
@@ -1775,6 +1821,17 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
           </div>
         </div>
       )}
+
+      {/* Confirm Modal */}
+      <ConfirmModal
+        isOpen={confirmModal.isOpen}
+        title={confirmModal.title}
+        message={confirmModal.message}
+        variant={confirmModal.variant}
+        confirmText={confirmModal.confirmText}
+        onConfirm={confirmModal.onConfirm}
+        onCancel={() => setConfirmModal(prev => ({ ...prev, isOpen: false }))}
+      />
     </div>
   );
 }

@@ -1,9 +1,10 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
+import { useSocket } from '@/lib/socket-context';
 import { notificationsApi } from '@/lib/api';
 import {
   LayoutDashboard,
@@ -15,6 +16,8 @@ import {
   HelpCircle,
   LogOut,
   Bell,
+  Wifi,
+  WifiOff,
 } from 'lucide-react';
 
 const navigation = [
@@ -34,22 +37,21 @@ const secondaryNav = [
 export default function Sidebar() {
   const pathname = usePathname();
   const { user, logout } = useAuth();
-  const [unreadCount, setUnreadCount] = useState(0);
+  const { unreadCount, setUnreadCount, isConnected } = useSocket();
 
   useEffect(() => {
+    // Fetch initial unread count
+    const fetchUnreadCount = async () => {
+      try {
+        const response = await notificationsApi.getAll({ unreadOnly: 'true' });
+        setUnreadCount(response.data.data?.unreadCount || 0);
+      } catch (error) {
+        console.error('Error fetching unread count:', error);
+      }
+    };
+    
     fetchUnreadCount();
-    const interval = setInterval(fetchUnreadCount, 30000);
-    return () => clearInterval(interval);
-  }, []);
-
-  const fetchUnreadCount = async () => {
-    try {
-      const response = await notificationsApi.getAll({ unreadOnly: 'true' });
-      setUnreadCount(response.data.data?.unreadCount || 0);
-    } catch (error) {
-      console.error('Error fetching unread count:', error);
-    }
-  };
+  }, [setUnreadCount]);
 
   return (
     <aside className="fixed inset-y-0 left-0 w-64 bg-gradient-to-b from-primary/10 to-secondary/10 border-r border-primary/10">
@@ -59,9 +61,17 @@ export default function Sidebar() {
           <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-secondary to-primary shadow-md relative">
             <div className="absolute right-2 bottom-2 w-2.5 h-2.5 rounded-full bg-accent shadow-[0_0_0_3px_rgba(199,251,0,0.2)]" />
           </div>
-          <div>
+          <div className="flex-1">
             <p className="font-bold text-sm">CRM cmlabs</p>
             <p className="text-xs text-muted">Sales Pipeline</p>
+          </div>
+          {/* Connection Status */}
+          <div title={isConnected ? 'Real-time connected' : 'Connecting...'}>
+            {isConnected ? (
+              <Wifi className="w-4 h-4 text-green-500" />
+            ) : (
+              <WifiOff className="w-4 h-4 text-gray-400" />
+            )}
           </div>
         </div>
 
@@ -83,7 +93,7 @@ export default function Sidebar() {
                 <item.icon className="w-4 h-4" />
                 <span className="flex-1">{item.name}</span>
                 {item.showBadge && unreadCount > 0 && (
-                  <span className="min-w-[20px] h-5 flex items-center justify-center bg-red-500 text-white text-xs font-semibold rounded-full px-1.5">
+                  <span className="min-w-[20px] h-5 flex items-center justify-center bg-red-500 text-white text-xs font-semibold rounded-full px-1.5 animate-pulse">
                     {unreadCount > 99 ? '99+' : unreadCount}
                   </span>
                 )}

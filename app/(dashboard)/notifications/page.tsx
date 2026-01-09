@@ -2,8 +2,9 @@
 
 import { useState, useEffect } from 'react';
 import { notificationsApi } from '@/lib/api';
+import { useSocket } from '@/lib/socket-context';
 import { formatDate } from '@/lib/utils';
-import { Bell, Check, CheckCheck, Trash2, Loader2 } from 'lucide-react';
+import { Bell, Check, CheckCheck, Trash2, Loader2, Wifi, WifiOff } from 'lucide-react';
 
 interface Notification {
   id: string;
@@ -18,10 +19,25 @@ export default function NotificationsPage() {
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [filter, setFilter] = useState<'all' | 'unread'>('all');
+  const { notifications: realtimeNotifications, markAsRead: socketMarkAsRead, setUnreadCount, isConnected } = useSocket();
 
   useEffect(() => {
     fetchNotifications();
   }, [filter]);
+
+  // Merge realtime notifications with fetched notifications
+  useEffect(() => {
+    if (realtimeNotifications.length > 0) {
+      setNotifications((prev) => {
+        const existingIds = new Set(prev.map((n) => n.id));
+        const newNotifications = realtimeNotifications.filter((n) => !existingIds.has(n.id));
+        if (newNotifications.length > 0) {
+          return [...newNotifications, ...prev];
+        }
+        return prev;
+      });
+    }
+  }, [realtimeNotifications]);
 
   const fetchNotifications = async () => {
     try {
@@ -40,7 +56,11 @@ export default function NotificationsPage() {
   const handleMarkAsRead = async (id: string) => {
     try {
       await notificationsApi.markAsRead(id);
-      fetchNotifications();
+      // Update local state immediately
+      setNotifications((prev) =>
+        prev.map((n) => (n.id === id ? { ...n, isRead: true } : n))
+      );
+      socketMarkAsRead(id);
     } catch (error) {
       console.error('Error marking as read:', error);
     }
@@ -49,7 +69,9 @@ export default function NotificationsPage() {
   const handleMarkAllAsRead = async () => {
     try {
       await notificationsApi.markAllAsRead();
-      fetchNotifications();
+      // Update local state immediately
+      setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+      setUnreadCount(0);
     } catch (error) {
       console.error('Error marking all as read:', error);
     }
@@ -57,8 +79,16 @@ export default function NotificationsPage() {
 
   const handleDelete = async (id: string) => {
     try {
+      const notification = notifications.find((n) => n.id === id);
+      const wasUnread = notification && !notification.isRead;
       await notificationsApi.delete(id);
-      fetchNotifications();
+      // Update local state immediately
+      setNotifications((prev) => prev.filter((n) => n.id !== id));
+      // Refetch to sync unread count
+      if (wasUnread) {
+        const response = await notificationsApi.getAll({ unreadOnly: 'true' });
+        setUnreadCount(response.data.data?.unreadCount || 0);
+      }
     } catch (error) {
       console.error('Error deleting notification:', error);
     }
@@ -79,7 +109,13 @@ export default function NotificationsPage() {
       {/* Header */}
       <div className="flex items-start justify-between">
         <div>
-          <h1 className="text-2xl font-bold">Notifications</h1>
+          <div className="flex items-center gap-3">
+            <h1 className="text-2xl font-bold">Notifications</h1>
+            <div className={`flex items-center gap-1.5 px-2 py-1 rounded-full text-xs ${isConnected ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>
+              {isConnected ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
+              {isConnected ? 'Real-time' : 'Connecting...'}
+            </div>
+          </div>
           <p className="text-muted text-sm mt-1">
             {unreadCount > 0 ? `You have ${unreadCount} unread notifications` : 'All caught up!'}
           </p>

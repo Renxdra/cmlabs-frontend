@@ -1,33 +1,32 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useEffect } from 'react';
 import { useAuth } from '@/lib/auth-context';
+import { useSocket } from '@/lib/socket-context';
 import { notificationsApi } from '@/lib/api';
 import { useRouter } from 'next/navigation';
 import { Search, Bell, ChevronDown } from 'lucide-react';
+import { useState } from 'react';
 
 export default function Topbar() {
   const { user } = useAuth();
   const router = useRouter();
   const [searchQuery, setSearchQuery] = useState('');
-  const [unreadCount, setUnreadCount] = useState(0);
+  const { unreadCount, setUnreadCount } = useSocket();
 
   useEffect(() => {
+    // Fetch initial unread count
+    const fetchUnreadCount = async () => {
+      try {
+        const response = await notificationsApi.getAll({ unreadOnly: 'true' });
+        setUnreadCount(response.data.data?.unreadCount || 0);
+      } catch (error) {
+        console.error('Error fetching unread count:', error);
+      }
+    };
+    
     fetchUnreadCount();
-    // Poll for new notifications every 30 seconds
-    const interval = setInterval(fetchUnreadCount, 30000);
-    return () => clearInterval(interval);
-  }, []);
-
-  const fetchUnreadCount = async () => {
-    try {
-      const response = await notificationsApi.getAll({ unreadOnly: 'true' });
-      const count = response.data.data?.unreadCount || 0;
-      setUnreadCount(count);
-    } catch (error) {
-      console.error('Error fetching unread count:', error);
-    }
-  };
+  }, [setUnreadCount]);
 
   return (
     <header className="sticky top-0 z-40 bg-white/80 backdrop-blur-md border border-gray-100 rounded-2xl shadow-sm px-4 py-3 mb-4">

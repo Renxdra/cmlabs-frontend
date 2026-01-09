@@ -57,15 +57,25 @@ export function SocketProvider({ children }: SocketProviderProps) {
     if (!token) {
       return;
     }
-
-    const socketUrl = process.env.NEXT_PUBLIC_API_URL?.replace('/api', '') || 'http://localhost:5000';
+    
+    let socketUrl = process.env.NEXT_PUBLIC_API_URL?.replace('/api', '') || '';
+    
+    if (typeof window !== 'undefined' && window.location.protocol === 'https:') {
+      socketUrl = socketUrl.replace('http://', 'https://');
+    }
+    
+    console.log('Connecting to socket URL:', socketUrl);
     
     const socketInstance = io(socketUrl, {
       auth: { token },
-      transports: ['websocket', 'polling'],
+      transports: ['polling', 'websocket'], // Start with polling, then upgrade to websocket
       reconnection: true,
-      reconnectionAttempts: 5,
+      reconnectionAttempts: 10,
       reconnectionDelay: 1000,
+      reconnectionDelayMax: 5000,
+      timeout: 20000,
+      forceNew: true,
+      withCredentials: true,
     });
 
     socketInstance.on('connect', () => {

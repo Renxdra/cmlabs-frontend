@@ -57,18 +57,15 @@ export function SocketProvider({ children }: SocketProviderProps) {
     if (!token) {
       return;
     }
-    
-    let socketUrl = process.env.NEXT_PUBLIC_API_URL?.replace('/api', '') || '';
-    
-    if (typeof window !== 'undefined' && window.location.protocol === 'https:') {
-      socketUrl = socketUrl.replace('http://', 'https://');
-    }
+
+    const socketUrl = process.env.NEXT_PUBLIC_SOCKET_URL;
     
     console.log('Connecting to socket URL:', socketUrl);
     
     const socketInstance = io(socketUrl, {
       auth: { token },
-      transports: ['polling', 'websocket'], // Start with polling, then upgrade to websocket
+      path: '/api/socket.io',
+      transports: ['polling', 'websocket'],
       reconnection: true,
       reconnectionAttempts: 10,
       reconnectionDelay: 1000,

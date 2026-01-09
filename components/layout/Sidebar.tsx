@@ -1,8 +1,10 @@
 'use client';
 
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
+import { notificationsApi } from '@/lib/api';
 import {
   LayoutDashboard,
   Users,
@@ -20,7 +22,7 @@ const navigation = [
   { name: 'Leads', href: '/leads', icon: Kanban },
   { name: 'Team', href: '/team', icon: Users },
   { name: 'Invoices', href: '/invoices', icon: FileText },
-  { name: 'Notifications', href: '/notifications', icon: Bell },
+  { name: 'Notifications', href: '/notifications', icon: Bell, showBadge: true },
 ];
 
 const secondaryNav = [
@@ -32,6 +34,22 @@ const secondaryNav = [
 export default function Sidebar() {
   const pathname = usePathname();
   const { user, logout } = useAuth();
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  useEffect(() => {
+    fetchUnreadCount();
+    const interval = setInterval(fetchUnreadCount, 30000);
+    return () => clearInterval(interval);
+  }, []);
+
+  const fetchUnreadCount = async () => {
+    try {
+      const response = await notificationsApi.getAll({ unreadOnly: 'true' });
+      setUnreadCount(response.data.data?.unreadCount || 0);
+    } catch (error) {
+      console.error('Error fetching unread count:', error);
+    }
+  };
 
   return (
     <aside className="fixed inset-y-0 left-0 w-64 bg-gradient-to-b from-primary/10 to-secondary/10 border-r border-primary/10">
@@ -63,7 +81,12 @@ export default function Sidebar() {
               >
                 <div className={`w-2.5 h-2.5 rounded-full ${isActive ? 'bg-accent shadow-[0_0_0_4px_rgba(199,251,0,0.15)]' : 'bg-primary/40'}`} />
                 <item.icon className="w-4 h-4" />
-                {item.name}
+                <span className="flex-1">{item.name}</span>
+                {item.showBadge && unreadCount > 0 && (
+                  <span className="min-w-[20px] h-5 flex items-center justify-center bg-red-500 text-white text-xs font-semibold rounded-full px-1.5">
+                    {unreadCount > 99 ? '99+' : unreadCount}
+                  </span>
+                )}
               </Link>
             );
           })}

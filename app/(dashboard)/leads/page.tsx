@@ -113,11 +113,34 @@ export default function LeadsPage() {
 
   const handleAddLead = async (data: CreateLeadData) => {
     try {
-      await leadsApi.create(data);
-      setShowAddModal(false);
-      fetchKanbanData();
-    } catch (error) {
+      const response = await leadsApi.create(data);
+      
+      // Check if response is successful
+      if (response.data.success) {
+        setShowAddModal(false);
+        // Refresh kanban data in background without awaiting
+        fetchKanbanData().catch(err => {
+          console.error('Error refreshing kanban:', err);
+        });
+        return { success: true };
+      } else {
+        return { success: false, error: response.data.message || 'Failed to create lead' };
+      }
+    } catch (error: any) {
       console.error('Error creating lead:', error);
+      
+      // Handle different error types
+      let errorMessage = 'Failed to create lead. Please try again.';
+      
+      if (error.code === 'ECONNABORTED') {
+        errorMessage = 'Request timeout. Please check your connection and try again.';
+      } else if (error.response) {
+        errorMessage = error.response.data?.message || 'Server error occurred.';
+      } else if (error.request) {
+        errorMessage = 'No response from server. Please check your connection.';
+      }
+      
+      return { success: false, error: errorMessage };
     }
   };
 
@@ -368,9 +391,10 @@ function AddLeadModal({
   onSubmit,
 }: {
   onClose: () => void;
-  onSubmit: (data: CreateLeadData) => void;
+  onSubmit: (data: CreateLeadData) => Promise<{ success: boolean; error?: any }>;
 }) {
   const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string>('');
   const [formData, setFormData] = useState<CreateLeadData>({
     title: '',
     value: '' as unknown as number,
@@ -388,8 +412,20 @@ function AddLeadModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
-    await onSubmit(formData);
-    setIsLoading(false);
+    setError('');
+    
+    try {
+      const result = await onSubmit(formData);
+      if (!result.success) {
+        setError(typeof result.error === 'string' ? result.error : 'Failed to create lead. Please try again.');
+      }
+      // If success, modal will be closed by parent component
+    } catch (err) {
+      console.error('Unexpected error:', err);
+      setError('An unexpected error occurred. Please try again.');
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -533,11 +569,18 @@ function AddLeadModal({
             />
           </div>
 
+          {error && (
+            <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-xl text-sm">
+              {error}
+            </div>
+          )}
+
           <div className="flex justify-end gap-3 pt-4">
             <button
               type="button"
               onClick={onClose}
-              className="px-5 py-2.5 border border-gray-200 rounded-xl text-sm font-medium hover:bg-gray-50"
+              disabled={isLoading}
+              className="px-5 py-2.5 border border-gray-200 rounded-xl text-sm font-medium hover:bg-gray-50 disabled:opacity-50"
             >
               Cancel
             </button>

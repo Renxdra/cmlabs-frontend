@@ -15,6 +15,19 @@ interface User {
   department?: string;
 }
 
+interface Team {
+  id: string;
+  name: string;
+  slug: string;
+  logo?: string;
+  role?: {
+    id: string;
+    name: string;
+    permissions: Record<string, Record<string, boolean>>;
+  };
+  isDefault?: boolean;
+}
+
 interface AuthContextType {
   user: User | null;
   isLoading: boolean;
@@ -103,17 +116,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     Cookies.remove('accessToken', cookieOptions);
     Cookies.remove('refreshToken', cookieOptions);
     Cookies.remove('user', cookieOptions);
+    Cookies.remove('teams', cookieOptions);
+    Cookies.remove('currentTeam', cookieOptions);
     // Also try removing without domain option (for cookies set incorrectly)
     Cookies.remove('accessToken');
     Cookies.remove('refreshToken');
     Cookies.remove('user');
+    Cookies.remove('teams');
+    Cookies.remove('currentTeam');
     
     const response = await authApi.signIn(email, password);
-    const { user: userData, accessToken, refreshToken } = response.data.data;
+    const { user: userData, accessToken, refreshToken, teams, currentTeam } = response.data.data;
     
     Cookies.set('accessToken', accessToken, { expires: 1, ...cookieOptions });
     Cookies.set('refreshToken', refreshToken, { expires: 7, ...cookieOptions });
     Cookies.set('user', JSON.stringify(userData), { expires: 7, ...cookieOptions });
+    
+    // Store teams data
+    if (teams && teams.length > 0) {
+      Cookies.set('teams', JSON.stringify(teams), { expires: 7, ...cookieOptions });
+      
+      // If user has only one team, use it directly; otherwise use default/first team
+      const teamToUse = teams.length === 1 ? teams[0] : (currentTeam || teams[0]);
+      if (teamToUse) {
+        Cookies.set('currentTeam', JSON.stringify(teamToUse), { expires: 7, ...cookieOptions });
+      }
+    }
     
     setUser(userData);
     router.push('/dashboard');
@@ -125,17 +153,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     Cookies.remove('accessToken', cookieOptions);
     Cookies.remove('refreshToken', cookieOptions);
     Cookies.remove('user', cookieOptions);
+    Cookies.remove('teams', cookieOptions);
+    Cookies.remove('currentTeam', cookieOptions);
     // Also try removing without domain option (for cookies set incorrectly)
     Cookies.remove('accessToken');
     Cookies.remove('refreshToken');
     Cookies.remove('user');
+    Cookies.remove('teams');
+    Cookies.remove('currentTeam');
     
     const response = await authApi.signUp(data);
-    const { user: userData, accessToken, refreshToken } = response.data.data;
+    const { user: userData, accessToken, refreshToken, teams, currentTeam } = response.data.data;
     
     Cookies.set('accessToken', accessToken, { expires: 1, ...cookieOptions });
     Cookies.set('refreshToken', refreshToken, { expires: 7, ...cookieOptions });
     Cookies.set('user', JSON.stringify(userData), { expires: 7, ...cookieOptions });
+    
+    // Store teams data if available
+    if (teams && teams.length > 0) {
+      Cookies.set('teams', JSON.stringify(teams), { expires: 7, ...cookieOptions });
+      const teamToUse = currentTeam || teams[0];
+      if (teamToUse) {
+        Cookies.set('currentTeam', JSON.stringify(teamToUse), { expires: 7, ...cookieOptions });
+      }
+    }
     
     setUser(userData);
     router.push('/dashboard');
@@ -152,10 +193,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       Cookies.remove('accessToken', cookieOptions);
       Cookies.remove('refreshToken', cookieOptions);
       Cookies.remove('user', cookieOptions);
+      Cookies.remove('teams', cookieOptions);
+      Cookies.remove('currentTeam', cookieOptions);
       // Also try removing without domain option (for cookies set incorrectly)
       Cookies.remove('accessToken');
       Cookies.remove('refreshToken');
       Cookies.remove('user');
+      Cookies.remove('teams');
+      Cookies.remove('currentTeam');
       setUser(null);
       router.push('/login');
     }

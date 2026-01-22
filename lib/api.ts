@@ -33,13 +33,27 @@ const api = axios.create({
   timeout: 30000, // 30 seconds timeout
 });
 
-// Request interceptor to add auth token
+// Request interceptor to add auth token and team context
 api.interceptors.request.use(
   (config) => {
     const token = Cookies.get('accessToken');
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
+    
+    // Add team context header
+    const currentTeam = Cookies.get('currentTeam');
+    if (currentTeam) {
+      try {
+        const team = JSON.parse(currentTeam);
+        if (team?.id) {
+          config.headers['X-Team-Id'] = team.id;
+        }
+      } catch (e) {
+        // Ignore parsing errors
+      }
+    }
+    
     return config;
   },
   (error) => Promise.reject(error)
@@ -241,6 +255,66 @@ export const teamApi = {
     api.get(`/team/${id}/performance`, { params: { period } }),
 };
 
+// Teams Management API (Multi-team feature)
+export const teamsApi = {
+  // Team CRUD
+  getUserTeams: () => api.get('/teams'),
+  
+  createTeam: (data: { name: string; description?: string; logo?: string }) =>
+    api.post('/teams', data),
+  
+  getTeam: (teamId: string) => api.get(`/teams/${teamId}`),
+  
+  updateTeam: (teamId: string, data: { name?: string; description?: string; logo?: string }) =>
+    api.put(`/teams/${teamId}`, data),
+  
+  deleteTeam: (teamId: string) => api.delete(`/teams/${teamId}`),
+  
+  setDefaultTeam: (teamId: string) => api.post(`/teams/${teamId}/set-default`),
+  
+  // Team Roles
+  getRoles: (teamId: string) => api.get(`/teams/${teamId}/roles`),
+  
+  createRole: (teamId: string, data: CreateTeamRoleData) =>
+    api.post(`/teams/${teamId}/roles`, data),
+  
+  updateRole: (teamId: string, roleId: string, data: Partial<CreateTeamRoleData>) =>
+    api.put(`/teams/${teamId}/roles/${roleId}`, data),
+  
+  deleteRole: (teamId: string, roleId: string) =>
+    api.delete(`/teams/${teamId}/roles/${roleId}`),
+  
+  // Team Members
+  getMembers: (teamId: string) => api.get(`/teams/${teamId}/members`),
+  
+  updateMemberRole: (teamId: string, memberId: string, roleId: string) =>
+    api.put(`/teams/${teamId}/members/${memberId}`, { roleId }),
+  
+  removeMember: (teamId: string, memberId: string) =>
+    api.delete(`/teams/${teamId}/members/${memberId}`),
+  
+  // Invitations
+  inviteMember: (teamId: string, data: { email: string; roleId?: string }) =>
+    api.post(`/teams/${teamId}/invitations`, data),
+  
+  getInvitations: (teamId: string) => api.get(`/teams/${teamId}/invitations`),
+  
+  cancelInvitation: (teamId: string, invitationId: string) =>
+    api.delete(`/teams/${teamId}/invitations/${invitationId}`),
+  
+  acceptInvitation: (token: string) =>
+    api.post(`/teams/invitations/${token}/accept`),
+  
+  // SMTP Configuration
+  getSmtpConfig: (teamId: string) => api.get(`/teams/${teamId}/smtp`),
+  
+  updateSmtpConfig: (teamId: string, data: TeamSmtpConfigData) =>
+    api.post(`/teams/${teamId}/smtp`, data),
+  
+  testSmtpConfig: (teamId: string) =>
+    api.post(`/teams/${teamId}/smtp/test`),
+};
+
 // Invoices API
 export const invoicesApi = {
   getAll: (params?: { status?: string; leadId?: string }) =>
@@ -397,4 +471,22 @@ export interface ReportParams {
   endDate?: string;
   stage?: string;
   picId?: string;
+}
+
+export interface CreateTeamRoleData {
+  name: string;
+  description?: string;
+  color?: string;
+  permissions: Record<string, Record<string, boolean>>;
+  isDefault?: boolean;
+}
+
+export interface TeamSmtpConfigData {
+  host: string;
+  port: number;
+  secure?: boolean;
+  username: string;
+  password: string;
+  fromEmail: string;
+  fromName?: string;
 }

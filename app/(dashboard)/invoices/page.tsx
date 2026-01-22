@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { useTeam } from '@/lib/team-context';
 import { invoicesApi, leadsApi } from '@/lib/api';
 import { INVOICE_STATUSES } from '@/lib/constants';
 import { formatCurrency, formatDate } from '@/lib/utils';
@@ -39,6 +40,7 @@ interface Lead {
 }
 
 export default function InvoicesPage() {
+  const { hasPermission } = useTeam();
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [leads, setLeads] = useState<Lead[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -106,13 +108,15 @@ export default function InvoicesPage() {
           <h1 className="text-2xl font-bold">Invoices</h1>
           <p className="text-muted text-sm mt-1">Manage and track your invoices</p>
         </div>
-        <button
-          onClick={() => setShowAddModal(true)}
-          className="flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-xl text-sm font-medium hover:bg-primary/90"
-        >
-          <Plus className="w-4 h-4" />
-          Create Invoice
-        </button>
+        {hasPermission('invoices', 'create') && (
+          <button
+            onClick={() => setShowAddModal(true)}
+            className="flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-xl text-sm font-medium hover:bg-primary/90"
+          >
+            <Plus className="w-4 h-4" />
+            Create Invoice
+          </button>
+        )}
       </div>
 
       {/* Filters */}
@@ -237,14 +241,16 @@ export default function InvoicesPage() {
                   </td>
                   <td className="px-5 py-4">
                     <div className="flex items-center gap-2">
-                      <button 
-                        onClick={() => setSelectedInvoice(invoice.id)}
-                        className="p-2 hover:bg-gray-100 rounded-lg text-gray-500" 
-                        title="View"
-                      >
-                        <Eye className="w-4 h-4" />
-                      </button>
-                      {invoice.status === 'DRAFT' && (
+                      {hasPermission('invoices', 'read') && (
+                        <button 
+                          onClick={() => setSelectedInvoice(invoice.id)}
+                          className="p-2 hover:bg-gray-100 rounded-lg text-gray-500" 
+                          title="View"
+                        >
+                          <Eye className="w-4 h-4" />
+                        </button>
+                      )}
+                      {hasPermission('invoices', 'update') && invoice.status === 'DRAFT' && (
                         <button
                           onClick={() => handleStatusChange(invoice.id, 'SENT')}
                           className="p-2 hover:bg-blue-50 rounded-lg text-blue-500"
@@ -253,7 +259,7 @@ export default function InvoicesPage() {
                           <Send className="w-4 h-4" />
                         </button>
                       )}
-                      {invoice.status === 'SENT' && (
+                      {hasPermission('invoices', 'update') && invoice.status === 'SENT' && (
                         <button
                           onClick={() => handleStatusChange(invoice.id, 'PAID')}
                           className="p-2 hover:bg-green-50 rounded-lg text-green-500"

@@ -1,8 +1,9 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useTeam } from '@/lib/team-context';
+import { useAuth } from '@/lib/auth-context';
 import { teamsApi, teamApi } from '@/lib/api';
 import { formatDate, getInitials } from '@/lib/utils';
 import {
@@ -84,9 +85,12 @@ interface SmtpConfig {
 
 export default function TeamPage() {
   const router = useRouter();
-  const { currentTeam, refreshTeams, teams } = useTeam();
+  const searchParams = useSearchParams();
+  const { currentTeam, refreshTeams, teams, setCurrentTeam } = useTeam();
+  const { user } = useAuth();
   const [activeTab, setActiveTab] = useState<'members' | 'roles' | 'settings' | 'smtp'>('members');
   const [isLoading, setIsLoading] = useState(true);
+  const [isOwner, setIsOwner] = useState(false);
   
   // Members
   const [members, setMembers] = useState<TeamMember[]>([]);
@@ -139,13 +143,22 @@ export default function TeamPage() {
   }>({ isOpen: false, member: null, selectedRoleId: '' });
   const [isUpdatingMember, setIsUpdatingMember] = useState(false);
 
+  // Read tab from URL query params
+  useEffect(() => {
+    const tab = searchParams.get('tab');
+    
+    if (tab && ['members', 'roles', 'settings', 'smtp'].includes(tab)) {
+      setActiveTab(tab as 'members' | 'roles' | 'settings' | 'smtp');
+    }
+  }, [searchParams]);
+
   useEffect(() => {
     if (!currentTeam) {
       router.push('/team/new');
       return;
     }
     loadTeamData();
-  }, [currentTeam]);
+  }, [currentTeam?.id]);
 
   const loadTeamData = async () => {
     if (!currentTeam) return;
@@ -161,12 +174,21 @@ export default function TeamPage() {
       ]);
 
       const team = teamRes.data.data;
+      const membersList = membersRes.data.data;
+      
       setTeamDetails(team);
       setTeamName(team.name);
       setTeamDescription(team.description || '');
-      setMembers(membersRes.data.data);
+      setMembers(membersList);
       setRoles(rolesRes.data.data);
       setInvitations(invitationsRes.data.data || []);
+      
+      // Check if current user is owner from members data
+      if (user) {
+        const currentUserMember = membersList.find((m: TeamMember) => m.user.id === user.id);
+        const ownerStatus = currentUserMember?.isOwner || false;
+        setIsOwner(ownerStatus);
+      }
       
       if (smtpRes.data.data) {
         setSmtpConfig(smtpRes.data.data);
@@ -198,6 +220,8 @@ export default function TeamPage() {
         name: teamName,
         description: teamDescription,
       });
+      
+      // Refresh teams list to get updated data
       await refreshTeams();
       setMessage({ type: 'success', text: 'Team settings saved successfully' });
     } catch (error) {
@@ -347,7 +371,7 @@ export default function TeamPage() {
             {teamDetails?.description || 'Manage team members, roles, and settings'}
           </p>
         </div>
-        {currentTeam.isOwner && (
+        {isOwner && (
           <button
             onClick={() => setShowInviteModal(true)}
             className="flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-xl text-sm font-medium hover:bg-primary/90"
@@ -436,7 +460,7 @@ export default function TeamPage() {
                   <th className="text-left text-xs font-semibold text-muted uppercase tracking-wide px-5 py-4">
                     Joined
                   </th>
-                  {currentTeam.isOwner && (
+                  {isOwner && (
                     <th className="text-left text-xs font-semibold text-muted uppercase tracking-wide px-5 py-4">
                       Actions
                     </th>
@@ -500,7 +524,7 @@ export default function TeamPage() {
                       <td className="px-5 py-4">
                         <span className="text-sm text-muted">{formatDate(member.joinedAt)}</span>
                       </td>
-                      {currentTeam.isOwner && (
+                      {isOwner && (
                         <td className="px-5 py-4">
                           {!member.isOwner && (
                             <div className="flex items-center gap-2">
@@ -553,12 +577,12 @@ export default function TeamPage() {
                       <div>
                         <p className="font-medium text-sm">{invitation.email}</p>
                         <p className="text-xs text-muted">
-                          {invitation.role?.name || 'No role'} • Expires{' '}
+                          {invitation.role?.name || 'No role'} �?Expires{' '}
                           {formatDate(invitation.expiresAt)}
                         </p>
                       </div>
                     </div>
-                    {currentTeam.isOwner && (
+                    {isOwner && (
                       <button
                         onClick={() => handleCancelInvitation(invitation.id)}
                         className="text-sm text-red-500 hover:text-red-600"
@@ -577,7 +601,7 @@ export default function TeamPage() {
       {activeTab === 'roles' && (
         <div className="space-y-4">
           <div className="flex justify-end">
-            {currentTeam.isOwner && (
+            {isOwner && (
               <button
                 onClick={() => router.push('/team/roles/new')}
                 className="flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-xl text-sm font-medium hover:bg-primary/90"
@@ -627,7 +651,7 @@ export default function TeamPage() {
                       </div>
                     </div>
                   </div>
-                  {currentTeam.isOwner && (
+                  {isOwner && (
                     <div className="flex items-center gap-2">
                       <button
                         onClick={() =>
@@ -680,7 +704,7 @@ export default function TeamPage() {
                     type="text"
                     value={teamName}
                     onChange={(e) => setTeamName(e.target.value)}
-                    disabled={!currentTeam.isOwner}
+                    disabled={!isOwner}
                     className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 disabled:bg-gray-50"
                     placeholder="My Team"
                   />
@@ -693,7 +717,7 @@ export default function TeamPage() {
                   <textarea
                     value={teamDescription}
                     onChange={(e) => setTeamDescription(e.target.value)}
-                    disabled={!currentTeam.isOwner}
+                    disabled={!isOwner}
                     rows={3}
                     className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 disabled:bg-gray-50"
                     placeholder="Describe your team..."
@@ -725,7 +749,7 @@ export default function TeamPage() {
                   </p>
                 </div>
 
-                {currentTeam.isOwner && (
+                {isOwner && (
                   <div className="pt-4">
                     <button
                       onClick={handleSaveSettings}
@@ -744,7 +768,7 @@ export default function TeamPage() {
               </div>
             </div>
 
-            {currentTeam.isOwner && (
+            {isOwner && (
               <div className="border-t border-gray-100 pt-6">
                 <h3 className="text-lg font-semibold mb-2 text-red-600">Danger Zone</h3>
                 <p className="text-sm text-muted mb-4">
@@ -797,7 +821,7 @@ export default function TeamPage() {
                     type="text"
                     value={smtpForm.host}
                     onChange={(e) => setSmtpForm({ ...smtpForm, host: e.target.value })}
-                    disabled={!currentTeam.isOwner}
+                    disabled={!isOwner}
                     required
                     className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 disabled:bg-gray-50"
                     placeholder="smtp.gmail.com"
@@ -810,7 +834,7 @@ export default function TeamPage() {
                     type="number"
                     value={smtpForm.port}
                     onChange={(e) => setSmtpForm({ ...smtpForm, port: parseInt(e.target.value) })}
-                    disabled={!currentTeam.isOwner}
+                    disabled={!isOwner}
                     required
                     className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 disabled:bg-gray-50"
                     placeholder="587"
@@ -824,7 +848,7 @@ export default function TeamPage() {
                     type="checkbox"
                     checked={smtpForm.secure}
                     onChange={(e) => setSmtpForm({ ...smtpForm, secure: e.target.checked })}
-                    disabled={!currentTeam.isOwner}
+                    disabled={!isOwner}
                     className="rounded"
                   />
                   Use SSL/TLS
@@ -839,7 +863,7 @@ export default function TeamPage() {
                   type="text"
                   value={smtpForm.username}
                   onChange={(e) => setSmtpForm({ ...smtpForm, username: e.target.value })}
-                  disabled={!currentTeam.isOwner}
+                  disabled={!isOwner}
                   required
                   className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 disabled:bg-gray-50"
                   placeholder="user@example.com"
@@ -854,7 +878,7 @@ export default function TeamPage() {
                   type="password"
                   value={smtpForm.password}
                   onChange={(e) => setSmtpForm({ ...smtpForm, password: e.target.value })}
-                  disabled={!currentTeam.isOwner}
+                  disabled={!isOwner}
                   required={!smtpConfig}
                   className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 disabled:bg-gray-50"
                   placeholder={smtpConfig ? '••••••••' : 'Enter password'}
@@ -874,7 +898,7 @@ export default function TeamPage() {
                   type="email"
                   value={smtpForm.fromEmail}
                   onChange={(e) => setSmtpForm({ ...smtpForm, fromEmail: e.target.value })}
-                  disabled={!currentTeam.isOwner}
+                  disabled={!isOwner}
                   required
                   className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 disabled:bg-gray-50"
                   placeholder="noreply@example.com"
@@ -889,7 +913,7 @@ export default function TeamPage() {
                   type="text"
                   value={smtpForm.fromName}
                   onChange={(e) => setSmtpForm({ ...smtpForm, fromName: e.target.value })}
-                  disabled={!currentTeam.isOwner}
+                  disabled={!isOwner}
                   className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 disabled:bg-gray-50"
                   placeholder="CRM Team"
                 />
@@ -904,7 +928,7 @@ export default function TeamPage() {
                 </div>
               )}
 
-              {currentTeam.isOwner && (
+              {isOwner && (
                 <div className="flex items-center gap-3 pt-4">
                   <button
                     type="submit"
@@ -1185,3 +1209,4 @@ function EditMemberModal({
     </div>
   );
 }
+

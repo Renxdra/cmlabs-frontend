@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea/dnd';
+import { useTeam } from '@/lib/team-context';
 import { leadsApi, CreateLeadData } from '@/lib/api';
 import { LEAD_STAGES, LEAD_PRIORITIES, LEAD_SOURCES } from '@/lib/constants';
 import { formatCurrency, getPriorityColor } from '@/lib/utils';
@@ -40,6 +41,7 @@ interface KanbanData {
 }
 
 export default function LeadsPage() {
+  const { hasPermission } = useTeam();
   const [kanbanData, setKanbanData] = useState<KanbanData>({});
   const [isLoading, setIsLoading] = useState(true);
   const [showAddModal, setShowAddModal] = useState(false);
@@ -189,13 +191,15 @@ export default function LeadsPage() {
             <Archive className="w-4 h-4" />
             {showArchived ? 'Active Leads' : 'Archive'}
           </button>
-          <button
-            onClick={() => setShowAddModal(true)}
-            className="flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-xl text-sm font-medium hover:bg-primary/90"
-          >
-            <Plus className="w-4 h-4" />
-            Add Lead
-          </button>
+          {hasPermission('leads', 'create') && (
+            <button
+              onClick={() => setShowAddModal(true)}
+              className="flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-xl text-sm font-medium hover:bg-primary/90"
+            >
+              <Plus className="w-4 h-4" />
+              Add Lead
+            </button>
+          )}
         </div>
       </div>
 

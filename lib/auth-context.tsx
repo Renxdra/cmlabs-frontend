@@ -144,6 +144,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     
     setUser(userData);
+    
+    // Trigger team context reload
+    window.dispatchEvent(new Event('teamsUpdated'));
+    
     router.push('/dashboard');
   };
 
@@ -179,6 +183,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     
     setUser(userData);
+    
+    // Trigger team context reload
+    window.dispatchEvent(new Event('teamsUpdated'));
+    
     router.push('/dashboard');
   };
 

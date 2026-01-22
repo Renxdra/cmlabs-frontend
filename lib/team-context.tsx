@@ -38,9 +38,23 @@ export function TeamProvider({ children }: { children: ReactNode }) {
   const [currentTeam, setCurrentTeamState] = useState<Team | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  // Load teams from cookies on mount
+  // Load teams from cookies on mount and when storage changes
   useEffect(() => {
     loadTeamsFromStorage();
+    
+    // Listen for storage changes (e.g., after login)
+    const handleStorageChange = () => {
+      loadTeamsFromStorage();
+    };
+    
+    window.addEventListener('storage', handleStorageChange);
+    // Custom event for same-tab updates
+    window.addEventListener('teamsUpdated', handleStorageChange);
+    
+    return () => {
+      window.removeEventListener('storage', handleStorageChange);
+      window.removeEventListener('teamsUpdated', handleStorageChange);
+    };
   }, []);
 
   const loadTeamsFromStorage = () => {
@@ -102,11 +116,17 @@ export function TeamProvider({ children }: { children: ReactNode }) {
       const fetchedTeams = response.data.data || [];
       setTeams(fetchedTeams);
 
-      // If current team is not in the list, reset to default or first team
-      if (currentTeam && !fetchedTeams.find((t: Team) => t.id === currentTeam.id)) {
-        const defaultTeam = fetchedTeams.find((t: Team) => t.isDefault) || fetchedTeams[0] || null;
-        setCurrentTeam(defaultTeam);
-      } else if (!currentTeam && fetchedTeams.length > 0) {
+      // Update current team with fresh data from server
+      if (currentTeam) {
+        const updatedCurrentTeam = fetchedTeams.find((t: Team) => t.id === currentTeam.id);
+        if (updatedCurrentTeam) {
+          setCurrentTeam(updatedCurrentTeam);
+        } else {
+          // Team not found, set to default or first team
+          const defaultTeam = fetchedTeams.find((t: Team) => t.isDefault) || fetchedTeams[0] || null;
+          setCurrentTeam(defaultTeam);
+        }
+      } else if (fetchedTeams.length > 0) {
         const defaultTeam = fetchedTeams.find((t: Team) => t.isDefault) || fetchedTeams[0];
         setCurrentTeam(defaultTeam);
       }

@@ -1,7 +1,7 @@
 'use client';
 
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useState, useEffect } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useTeam } from '@/lib/team-context';
 import { teamsApi } from '@/lib/api';
@@ -76,7 +76,11 @@ const COLORS = [
 
 export default function NewRolePage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { currentTeam } = useTeam();
+
+  const editRoleId = searchParams.get('edit');
+  const [isLoading, setIsLoading] = useState(!!editRoleId);
 
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -95,6 +99,35 @@ export default function NewRolePage() {
   
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState('');
+
+  // Load role data if editing
+  useEffect(() => {
+    if (!currentTeam || !editRoleId) return;
+
+    const loadRole = async () => {
+      try {
+        setIsLoading(true);
+        const response = await teamsApi.getRoles(currentTeam.id);
+        const role = response.data.data.find((r: any) => r.id === editRoleId);
+        
+        if (role) {
+          setName(role.name);
+          setDescription(role.description || '');
+          setColor(role.color || '#6366f1');
+          setIsDefault(role.isDefault || false);
+          setPermissions(role.permissions || {});
+        } else {
+          setError('Role not found');
+        }
+      } catch (err) {
+        setError('Failed to load role');
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    loadRole();
+  }, [currentTeam, editRoleId]);
 
   const togglePermission = (resource: string, action: string) => {
     setPermissions(prev => ({
@@ -135,13 +168,25 @@ export default function NewRolePage() {
       setIsSaving(true);
       setError('');
       
-      await teamsApi.createRole(currentTeam.id, {
-        name,
-        description,
-        color,
-        isDefault,
-        permissions,
-      });
+      if (editRoleId) {
+        // Update existing role
+        await teamsApi.updateRole(currentTeam.id, editRoleId, {
+          name,
+          description,
+          color,
+          isDefault,
+          permissions,
+        });
+      } else {
+        // Create new role
+        await teamsApi.createRole(currentTeam.id, {
+          name,
+          description,
+          color,
+          isDefault,
+          permissions,
+        });
+      }
       
       router.push('/team?tab=roles');
     } catch (err: any) {
@@ -177,8 +222,12 @@ export default function NewRolePage() {
             <Shield className="w-5 h-5" style={{ color }} />
           </div>
           <div>
-            <h1 className="text-2xl font-bold">Create New Role</h1>
-            <p className="text-sm text-gray-500">Define permissions for this role</p>
+            <h1 className="text-2xl font-bold">
+              {editRoleId ? 'Edit Role' : 'Create New Role'}
+            </h1>
+            <p className="text-sm text-gray-500">
+              {editRoleId ? 'Update permissions for this role' : 'Define permissions for this role'}
+            </p>
           </div>
         </div>
       </div>
@@ -315,11 +364,11 @@ export default function NewRolePage() {
           </Link>
           <button
             type="submit"
-            disabled={isSaving}
+            disabled={isSaving || isLoading}
             className="px-6 py-2.5 bg-primary text-white rounded-xl hover:bg-primary/90 disabled:opacity-50 flex items-center gap-2"
           >
             {isSaving && <Loader2 className="w-4 h-4 animate-spin" />}
-            Create Role
+            {editRoleId ? 'Update Role' : 'Create Role'}
           </button>
         </div>
       </form>

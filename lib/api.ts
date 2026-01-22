@@ -301,6 +301,12 @@ export const reportsApi = {
     api.get('/reports/export/leads/pdf', { params, responseType: 'blob' }),
 };
 
+// Search API
+export const searchApi = {
+  global: (query: string, limit?: number) =>
+    api.get('/admin/search', { params: { q: query, limit } }),
+};
+
 // Types
 export interface CreateLeadData {
   title: string;

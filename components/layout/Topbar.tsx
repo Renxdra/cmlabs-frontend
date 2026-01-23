@@ -46,20 +46,6 @@ export default function Topbar() {
   const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const searchRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    // Fetch initial unread count
-    const fetchUnreadCount = async () => {
-      try {
-        const response = await notificationsApi.getAll({ unreadOnly: 'true' });
-        setUnreadCount(response.data.data?.unreadCount || 0);
-      } catch (error) {
-        console.error('Error fetching unread count:', error);
-      }
-    };
-    
-    fetchUnreadCount();
-  }, [setUnreadCount]);
-
   // Handle search with debounce
   useEffect(() => {
     if (searchTimeoutRef.current) {

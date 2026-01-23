@@ -131,73 +131,107 @@ export default function DashboardPage() {
 
   const fetchDashboardData = async () => {
     try {
-      // Make requests sequentially to avoid overwhelming the connection pool
-      
+      // Prepare all API calls
+      const apiCalls = [];
+
       // Analytics requires team read permission
       if (hasPermission('team', 'read')) {
-        const analyticsRes = await dashboardApi.getAnalytics();
-        setAnalytics(analyticsRes.data.data);
+        apiCalls.push(dashboardApi.getAnalytics().then(res => ({ type: 'analytics', data: res.data.data })));
       }
 
       // Leads data requires leads read permission
       if (hasPermission('leads', 'read')) {
-        const leadsMonthRes = await dashboardApi.getLeadsByMonth();
-        // Transform { months: [...], values: [...] } to [{ month, count }, ...]
-        const leadsMonthData = leadsMonthRes.data.data;
-        if (leadsMonthData?.months && leadsMonthData?.values) {
-          const transformed = leadsMonthData.months.map((month: string, index: number) => ({
-            month,
-            count: leadsMonthData.values[index] || 0,
-          }));
-          setLeadsByMonth(transformed);
-        } else {
-          setLeadsByMonth(Array.isArray(leadsMonthData) ? leadsMonthData : []);
-        }
+        apiCalls.push(dashboardApi.getLeadsByMonth().then(res => {
+          const data = res.data.data;
+          let transformed;
+          if (data?.months && data?.values) {
+            transformed = data.months.map((month: string, index: number) => ({
+              month,
+              count: data.values[index] || 0,
+            }));
+          } else {
+            transformed = Array.isArray(data) ? data : [];
+          }
+          return { type: 'leadsByMonth', data: transformed };
+        }));
       }
 
       // Revenue data requires invoices read permission
       if (hasPermission('invoices', 'read')) {
-        const revenueMonthRes = await dashboardApi.getRevenueByMonth();
-        // Transform { months: [...], estimation: [...], realisation: [...] } to [{ month, estimation, realization }, ...]
-        const revenueData = revenueMonthRes.data.data;
-        if (revenueData?.months && revenueData?.estimation) {
-          const transformed = revenueData.months.map((month: string, index: number) => ({
-            month,
-            estimation: revenueData.estimation[index] || 0,
-            realization: revenueData.realisation?.[index] || 0,
-          }));
-          setRevenueByMonth(transformed);
-        } else {
-          setRevenueByMonth(Array.isArray(revenueData) ? revenueData : []);
-        }
+        apiCalls.push(dashboardApi.getRevenueByMonth().then(res => {
+          const data = res.data.data;
+          let transformed;
+          if (data?.months && data?.estimation) {
+            transformed = data.months.map((month: string, index: number) => ({
+              month,
+              estimation: data.estimation[index] || 0,
+              realization: data.realisation?.[index] || 0,
+            }));
+          } else {
+            transformed = Array.isArray(data) ? data : [];
+          }
+          return { type: 'revenueByMonth', data: transformed };
+        }));
       }
 
       // Lead sources requires leads read permission
       if (hasPermission('leads', 'read')) {
-        const sourcesRes = await dashboardApi.getLeadSources();
-        setLeadSources(Array.isArray(sourcesRes.data.data) ? sourcesRes.data.data : []);
+        apiCalls.push(dashboardApi.getLeadSources().then(res => ({ type: 'leadSources', data: Array.isArray(res.data.data) ? res.data.data : [] })));
       }
 
       // Pipeline overview requires leads read permission
       if (hasPermission('leads', 'read')) {
-        const pipelineRes = await dashboardApi.getPipelineOverview();
-        setPipeline(Array.isArray(pipelineRes.data.data) ? pipelineRes.data.data : []);
+        apiCalls.push(dashboardApi.getPipelineOverview().then(res => ({ type: 'pipeline', data: Array.isArray(res.data.data) ? res.data.data : [] })));
       }
 
       // Recent deals requires leads read permission
       if (hasPermission('leads', 'read')) {
-        const recentRes = await dashboardApi.getRecentDeals();
-        setRecentDeals(Array.isArray(recentRes.data.data) ? recentRes.data.data : []);
+        apiCalls.push(dashboardApi.getRecentDeals().then(res => ({ type: 'recentDeals', data: Array.isArray(res.data.data) ? res.data.data : [] })));
       }
 
       // Upcoming activities requires team read permission
       if (hasPermission('team', 'read')) {
-        const upcomingRes = await dashboardApi.getUpcomingActivities();
-        setUpcomingActivities(Array.isArray(upcomingRes.data.data) ? upcomingRes.data.data : []);
+        apiCalls.push(dashboardApi.getUpcomingActivities().then(res => ({ type: 'upcomingActivities', data: Array.isArray(res.data.data) ? res.data.data : [] })));
       }
+
+      // Execute all calls in parallel
+      const results = await Promise.allSettled(apiCalls);
+
+      // Process results
+      results.forEach(result => {
+        if (result.status === 'fulfilled') {
+          const { type, data } = result.value;
+          switch (type) {
+            case 'analytics':
+              setAnalytics(data);
+              break;
+            case 'leadsByMonth':
+              setLeadsByMonth(data);
+              break;
+            case 'revenueByMonth':
+              setRevenueByMonth(data);
+              break;
+            case 'leadSources':
+              setLeadSources(data);
+              break;
+            case 'pipeline':
+              setPipeline(data);
+              break;
+            case 'recentDeals':
+              setRecentDeals(data);
+              break;
+            case 'upcomingActivities':
+              setUpcomingActivities(data);
+              break;
+          }
+        } else {
+          console.error('API call failed:', result.reason);
+        }
+      });
     } catch (error) {
       console.error('Error fetching dashboard data:', error);
       // Set empty arrays on error
+      setAnalytics(null);
       setLeadsByMonth([]);
       setRevenueByMonth([]);
       setLeadSources([]);

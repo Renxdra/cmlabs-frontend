@@ -46,20 +46,6 @@ export default function Sidebar() {
   const { teams, currentTeam, switchTeam, hasPermission } = useTeam();
   const [isTeamDropdownOpen, setIsTeamDropdownOpen] = useState(false);
 
-  useEffect(() => {
-    // Fetch initial unread count
-    const fetchUnreadCount = async () => {
-      try {
-        const response = await notificationsApi.getAll({ unreadOnly: 'true' });
-        setUnreadCount(response.data.data?.unreadCount || 0);
-      } catch (error) {
-        console.error('Error fetching unread count:', error);
-      }
-    };
-    
-    fetchUnreadCount();
-  }, [setUnreadCount]);
-
   // Close dropdown when clicking outside
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {

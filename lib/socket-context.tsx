@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useState, useCallback, ReactNode } from 'react';
 import { io, Socket } from 'socket.io-client';
 import Cookies from 'js-cookie';
+import { notificationsApi } from './api';
 
 interface Notification {
   id: string;
@@ -78,6 +79,18 @@ export function SocketProvider({ children }: SocketProviderProps) {
     socketInstance.on('connect', () => {
       console.log('Socket connected:', socketInstance.id);
       setIsConnected(true);
+      
+      // Fetch initial unread count after connection
+      const fetchInitialUnreadCount = async () => {
+        try {
+          const response = await notificationsApi.getAll({ unreadOnly: 'true' });
+          setUnreadCount(response.data.data?.unreadCount || 0);
+        } catch (error) {
+          console.error('Error fetching initial unread count:', error);
+        }
+      };
+      
+      fetchInitialUnreadCount();
     });
 
     socketInstance.on('disconnect', (reason) => {

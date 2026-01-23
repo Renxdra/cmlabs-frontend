@@ -86,7 +86,7 @@ interface SmtpConfig {
 export default function TeamPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { currentTeam, refreshTeams, teams, setCurrentTeam } = useTeam();
+  const { currentTeam, refreshTeams, teams, setCurrentTeam, hasPermission } = useTeam();
   const { user } = useAuth();
   const [activeTab, setActiveTab] = useState<'members' | 'roles' | 'settings' | 'smtp'>('members');
   const [isLoading, setIsLoading] = useState(true);
@@ -371,7 +371,7 @@ export default function TeamPage() {
             {teamDetails?.description || 'Manage team members, roles, and settings'}
           </p>
         </div>
-        {isOwner && (
+        {hasPermission('team', 'invite') && (
           <button
             onClick={() => setShowInviteModal(true)}
             className="flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-xl text-sm font-medium hover:bg-primary/90"
@@ -407,11 +407,19 @@ export default function TeamPage() {
       <div className="border-b border-gray-200">
         <nav className="flex gap-6">
           {[
-            { key: 'members' as const, label: 'Members', icon: Users },
-            { key: 'roles' as const, label: 'Roles', icon: Shield },
-            { key: 'settings' as const, label: 'Settings', icon: SettingsIcon },
-            { key: 'smtp' as const, label: 'Email (SMTP)', icon: Mail },
-          ].map((tab) => (
+            { key: 'members' as const, label: 'Members', icon: Users, permission: { resource: 'team', action: 'read' } },
+            { key: 'roles' as const, label: 'Roles', icon: Shield, permission: { resource: 'roles', action: 'read' } },
+            { key: 'settings' as const, label: 'Settings', icon: SettingsIcon, permission: { resource: 'settings', action: 'read' } },
+            { key: 'smtp' as const, label: 'Email (SMTP)', icon: Mail, ownerOnly: true },
+          ]
+            .filter(tab => {
+              // SMTP tab hanya untuk owner
+              if (tab.ownerOnly && !isOwner) return false;
+              // Check permission untuk tab lainnya
+              if (tab.permission && !hasPermission(tab.permission.resource, tab.permission.action)) return false;
+              return true;
+            })
+            .map((tab) => (
             <button
               key={tab.key}
               onClick={() => setActiveTab(tab.key)}
@@ -524,34 +532,38 @@ export default function TeamPage() {
                       <td className="px-5 py-4">
                         <span className="text-sm text-muted">{formatDate(member.joinedAt)}</span>
                       </td>
-                      {isOwner && (
+                      {(hasPermission('team', 'update') || hasPermission('team', 'delete')) && (
                         <td className="px-5 py-4">
                           {!member.isOwner && (
                             <div className="flex items-center gap-2">
-                              <button
-                                onClick={() => openEditMemberModal(member)}
-                                className="p-2 hover:bg-blue-50 rounded-lg text-blue-500"
-                                title="Edit member role"
-                              >
-                                <Edit2 className="w-4 h-4" />
-                              </button>
-                              <button
-                                onClick={() => {
-                                  setConfirmModal({
-                                    isOpen: true,
-                                    title: 'Remove Member',
-                                    message: `Are you sure you want to remove ${member.user.fullName} from the team?`,
-                                    onConfirm: () => {
-                                      handleRemoveMember(member.id);
-                                      setConfirmModal({ ...confirmModal, isOpen: false });
-                                    },
-                                  });
-                                }}
-                                className="p-2 hover:bg-red-50 rounded-lg text-red-500"
-                                title="Remove member"
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </button>
+                              {hasPermission('team', 'update') && (
+                                <button
+                                  onClick={() => openEditMemberModal(member)}
+                                  className="p-2 hover:bg-blue-50 rounded-lg text-blue-500"
+                                  title="Edit member role"
+                                >
+                                  <Edit2 className="w-4 h-4" />
+                                </button>
+                              )}
+                              {hasPermission('team', 'delete') && (
+                                <button
+                                  onClick={() => {
+                                    setConfirmModal({
+                                      isOpen: true,
+                                      title: 'Remove Member',
+                                      message: `Are you sure you want to remove ${member.user.fullName} from the team?`,
+                                      onConfirm: () => {
+                                        handleRemoveMember(member.id);
+                                        setConfirmModal({ ...confirmModal, isOpen: false });
+                                      },
+                                    });
+                                  }}
+                                  className="p-2 hover:bg-red-50 rounded-lg text-red-500"
+                                  title="Remove member"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              )}
                             </div>
                           )}
                         </td>
@@ -577,7 +589,7 @@ export default function TeamPage() {
                       <div>
                         <p className="font-medium text-sm">{invitation.email}</p>
                         <p className="text-xs text-muted">
-                          {invitation.role?.name || 'No role'} �?Expires{' '}
+                          {invitation.role?.name || 'No role'} · Expires{' '}
                           {formatDate(invitation.expiresAt)}
                         </p>
                       </div>
@@ -601,7 +613,7 @@ export default function TeamPage() {
       {activeTab === 'roles' && (
         <div className="space-y-4">
           <div className="flex justify-end">
-            {isOwner && (
+            {hasPermission('roles', 'create') && (
               <button
                 onClick={() => router.push('/team/roles/new')}
                 className="flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-xl text-sm font-medium hover:bg-primary/90"
@@ -651,18 +663,20 @@ export default function TeamPage() {
                       </div>
                     </div>
                   </div>
-                  {isOwner && (
+                  {(hasPermission('roles', 'update') || hasPermission('roles', 'delete')) && (
                     <div className="flex items-center gap-2">
-                      <button
-                        onClick={() =>
-                          router.push(`/team/roles/${role.id}`)
-                        }
-                        className="p-2 hover:bg-gray-100 rounded-lg text-gray-500"
-                        title="Edit role"
-                      >
-                        <Edit className="w-4 h-4" />
-                      </button>
-                      {!role.isDefault && (
+                      {hasPermission('roles', 'update') && (
+                        <button
+                          onClick={() =>
+                            router.push(`/team/roles/${role.id}`)
+                          }
+                          className="p-2 hover:bg-gray-100 rounded-lg text-gray-500"
+                          title="Edit role"
+                        >
+                          <Edit className="w-4 h-4" />
+                        </button>
+                      )}
+                      {!role.isDefault && hasPermission('roles', 'delete') && (
                         <button
                           onClick={() => {
                             setConfirmModal({
@@ -704,7 +718,7 @@ export default function TeamPage() {
                     type="text"
                     value={teamName}
                     onChange={(e) => setTeamName(e.target.value)}
-                    disabled={!isOwner}
+                    disabled={!hasPermission('settings', 'update')}
                     className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 disabled:bg-gray-50"
                     placeholder="My Team"
                   />
@@ -717,7 +731,7 @@ export default function TeamPage() {
                   <textarea
                     value={teamDescription}
                     onChange={(e) => setTeamDescription(e.target.value)}
-                    disabled={!isOwner}
+                    disabled={!hasPermission('settings', 'update')}
                     rows={3}
                     className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 disabled:bg-gray-50"
                     placeholder="Describe your team..."

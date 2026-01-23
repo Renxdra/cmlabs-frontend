@@ -6,6 +6,7 @@ import { useTeam } from '@/lib/team-context';
 import { leadsApi, CreateLeadData } from '@/lib/api';
 import { LEAD_STAGES, LEAD_PRIORITIES, LEAD_SOURCES } from '@/lib/constants';
 import { formatCurrency, getPriorityColor } from '@/lib/utils';
+import PermissionDenied from '@/components/PermissionDenied';
 import {
   Plus,
   Filter,
@@ -48,6 +49,11 @@ export default function LeadsPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [showFilters, setShowFilters] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
+  const [permissionDenied, setPermissionDenied] = useState<{ isOpen: boolean; action: string; resource: string }>({
+    isOpen: false,
+    action: '',
+    resource: '',
+  });
   const [filters, setFilters] = useState({
     priority: '',
     source: '',
@@ -86,6 +92,12 @@ export default function LeadsPage() {
   };
 
   const handleDragEnd = async (result: DropResult) => {
+    // Check permission to update
+    if (!hasPermission('leads', 'update')) {
+      setPermissionDenied({ isOpen: true, action: 'update', resource: 'leads' });
+      return;
+    }
+
     const { destination, source, draggableId } = result;
 
     if (!destination) return;
@@ -114,6 +126,12 @@ export default function LeadsPage() {
   };
 
   const handleAddLead = async (data: CreateLeadData) => {
+    // Check permission
+    if (!hasPermission('leads', 'create')) {
+      setPermissionDenied({ isOpen: true, action: 'create', resource: 'leads' });
+      return { success: false, error: 'Tidak memiliki izin untuk membuat lead' };
+    }
+
     try {
       const response = await leadsApi.create(data);
       
@@ -386,6 +404,14 @@ export default function LeadsPage() {
       {showAddModal && (
         <AddLeadModal onClose={() => setShowAddModal(false)} onSubmit={handleAddLead} />
       )}
+
+      {/* Permission Denied Notification */}
+      <PermissionDenied
+        isOpen={permissionDenied.isOpen}
+        onClose={() => setPermissionDenied({ isOpen: false, action: '', resource: '' })}
+        action={permissionDenied.action}
+        resource={permissionDenied.resource}
+      />
     </div>
   );
 }

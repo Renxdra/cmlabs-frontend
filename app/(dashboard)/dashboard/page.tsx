@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { dashboardApi, reportsApi } from '@/lib/api';
+import { useTeam } from '@/lib/team-context';
 import { formatCurrency, formatNumber } from '@/lib/utils';
 import {
   TrendingUp,
@@ -112,6 +113,7 @@ interface UpcomingActivity {
 const COLORS = ['#5A4FB5', '#CAA9FF', '#C7FB00', '#2D8EFF', '#FFAB00', '#257047'];
 
 export default function DashboardPage() {
+  const { hasPermission } = useTeam();
   const [analytics, setAnalytics] = useState<Analytics | null>(null);
   const [leadsByMonth, setLeadsByMonth] = useState<LeadsByMonth[]>([]);
   const [revenueByMonth, setRevenueByMonth] = useState<RevenueByMonth[]>([]);
@@ -130,47 +132,69 @@ export default function DashboardPage() {
   const fetchDashboardData = async () => {
     try {
       // Make requests sequentially to avoid overwhelming the connection pool
-      const analyticsRes = await dashboardApi.getAnalytics();
-      setAnalytics(analyticsRes.data.data);
-
-      const leadsMonthRes = await dashboardApi.getLeadsByMonth();
-      // Transform { months: [...], values: [...] } to [{ month, count }, ...]
-      const leadsMonthData = leadsMonthRes.data.data;
-      if (leadsMonthData?.months && leadsMonthData?.values) {
-        const transformed = leadsMonthData.months.map((month: string, index: number) => ({
-          month,
-          count: leadsMonthData.values[index] || 0,
-        }));
-        setLeadsByMonth(transformed);
-      } else {
-        setLeadsByMonth(Array.isArray(leadsMonthData) ? leadsMonthData : []);
+      
+      // Analytics requires team read permission
+      if (hasPermission('team', 'read')) {
+        const analyticsRes = await dashboardApi.getAnalytics();
+        setAnalytics(analyticsRes.data.data);
       }
 
-      const revenueMonthRes = await dashboardApi.getRevenueByMonth();
-      // Transform { months: [...], estimation: [...], realisation: [...] } to [{ month, estimation, realization }, ...]
-      const revenueData = revenueMonthRes.data.data;
-      if (revenueData?.months && revenueData?.estimation) {
-        const transformed = revenueData.months.map((month: string, index: number) => ({
-          month,
-          estimation: revenueData.estimation[index] || 0,
-          realization: revenueData.realisation?.[index] || 0,
-        }));
-        setRevenueByMonth(transformed);
-      } else {
-        setRevenueByMonth(Array.isArray(revenueData) ? revenueData : []);
+      // Leads data requires leads read permission
+      if (hasPermission('leads', 'read')) {
+        const leadsMonthRes = await dashboardApi.getLeadsByMonth();
+        // Transform { months: [...], values: [...] } to [{ month, count }, ...]
+        const leadsMonthData = leadsMonthRes.data.data;
+        if (leadsMonthData?.months && leadsMonthData?.values) {
+          const transformed = leadsMonthData.months.map((month: string, index: number) => ({
+            month,
+            count: leadsMonthData.values[index] || 0,
+          }));
+          setLeadsByMonth(transformed);
+        } else {
+          setLeadsByMonth(Array.isArray(leadsMonthData) ? leadsMonthData : []);
+        }
       }
 
-      const sourcesRes = await dashboardApi.getLeadSources();
-      setLeadSources(Array.isArray(sourcesRes.data.data) ? sourcesRes.data.data : []);
+      // Revenue data requires invoices read permission
+      if (hasPermission('invoices', 'read')) {
+        const revenueMonthRes = await dashboardApi.getRevenueByMonth();
+        // Transform { months: [...], estimation: [...], realisation: [...] } to [{ month, estimation, realization }, ...]
+        const revenueData = revenueMonthRes.data.data;
+        if (revenueData?.months && revenueData?.estimation) {
+          const transformed = revenueData.months.map((month: string, index: number) => ({
+            month,
+            estimation: revenueData.estimation[index] || 0,
+            realization: revenueData.realisation?.[index] || 0,
+          }));
+          setRevenueByMonth(transformed);
+        } else {
+          setRevenueByMonth(Array.isArray(revenueData) ? revenueData : []);
+        }
+      }
 
-      const pipelineRes = await dashboardApi.getPipelineOverview();
-      setPipeline(Array.isArray(pipelineRes.data.data) ? pipelineRes.data.data : []);
+      // Lead sources requires leads read permission
+      if (hasPermission('leads', 'read')) {
+        const sourcesRes = await dashboardApi.getLeadSources();
+        setLeadSources(Array.isArray(sourcesRes.data.data) ? sourcesRes.data.data : []);
+      }
 
-      const recentRes = await dashboardApi.getRecentDeals();
-      setRecentDeals(Array.isArray(recentRes.data.data) ? recentRes.data.data : []);
+      // Pipeline overview requires leads read permission
+      if (hasPermission('leads', 'read')) {
+        const pipelineRes = await dashboardApi.getPipelineOverview();
+        setPipeline(Array.isArray(pipelineRes.data.data) ? pipelineRes.data.data : []);
+      }
 
-      const upcomingRes = await dashboardApi.getUpcomingActivities();
-      setUpcomingActivities(Array.isArray(upcomingRes.data.data) ? upcomingRes.data.data : []);
+      // Recent deals requires leads read permission
+      if (hasPermission('leads', 'read')) {
+        const recentRes = await dashboardApi.getRecentDeals();
+        setRecentDeals(Array.isArray(recentRes.data.data) ? recentRes.data.data : []);
+      }
+
+      // Upcoming activities requires team read permission
+      if (hasPermission('team', 'read')) {
+        const upcomingRes = await dashboardApi.getUpcomingActivities();
+        setUpcomingActivities(Array.isArray(upcomingRes.data.data) ? upcomingRes.data.data : []);
+      }
     } catch (error) {
       console.error('Error fetching dashboard data:', error);
       // Set empty arrays on error
@@ -186,6 +210,17 @@ export default function DashboardPage() {
   };
 
   const handleExport = async (type: 'leads' | 'deals' | 'invoices', format: 'csv' | 'pdf') => {
+    // Check permission based on export type
+    if (type === 'leads' && !hasPermission('leads', 'read')) {
+      return;
+    }
+    if (type === 'invoices' && !hasPermission('invoices', 'read')) {
+      return;
+    }
+    if (type === 'deals' && !hasPermission('leads', 'read')) {
+      return;
+    }
+
     setIsExporting(true);
     setShowExportMenu(false);
     try {
@@ -266,24 +301,30 @@ export default function DashboardPage() {
           
           {showExportMenu && (
             <div className="absolute right-0 mt-2 w-56 bg-white rounded-xl shadow-lg border border-gray-100 z-50 py-2">
-              <div className="px-3 py-2 text-xs font-semibold text-gray-500 uppercase">Leads Report</div>
-              <button 
-                onClick={() => handleExport('leads', 'csv')}
-                className="w-full px-4 py-2 text-left text-sm hover:bg-gray-50 flex items-center gap-2"
-              >
-                <Download className="w-4 h-4" /> Export as CSV
-              </button>
-              <button 
-                onClick={() => handleExport('leads', 'pdf')}
-                className="w-full px-4 py-2 text-left text-sm hover:bg-gray-50 flex items-center gap-2"
-              >
-                <Download className="w-4 h-4" /> Export as PDF
-              </button>
+              {hasPermission('leads', 'read') && (
+                <>
+                  <div className="px-3 py-2 text-xs font-semibold text-gray-500 uppercase">Leads Report</div>
+                  <button 
+                    onClick={() => handleExport('leads', 'csv')}
+                    className="w-full px-4 py-2 text-left text-sm hover:bg-gray-50 flex items-center gap-2"
+                  >
+                    <Download className="w-4 h-4" /> Export as CSV
+                  </button>
+                  <button 
+                    onClick={() => handleExport('leads', 'pdf')}
+                    className="w-full px-4 py-2 text-left text-sm hover:bg-gray-50 flex items-center gap-2"
+                  >
+                    <Download className="w-4 h-4" /> Export as PDF
+                  </button>
+                  <div className="border-t border-gray-100 my-2"></div>
+                </>
+              )}
               
-              <div className="border-t border-gray-100 my-2"></div>
-              <div className="px-3 py-2 text-xs font-semibold text-gray-500 uppercase">Deals Report</div>
-              <button 
-                onClick={() => handleExport('deals', 'csv')}
+              {hasPermission('leads', 'read') && (
+                <>
+                  <div className="px-3 py-2 text-xs font-semibold text-gray-500 uppercase">Deals Report</div>
+                  <button 
+                    onClick={() => handleExport('deals', 'csv')}
                 className="w-full px-4 py-2 text-left text-sm hover:bg-gray-50 flex items-center gap-2"
               >
                 <Download className="w-4 h-4" /> Export as CSV
@@ -296,8 +337,13 @@ export default function DashboardPage() {
               </button>
               
               <div className="border-t border-gray-100 my-2"></div>
-              <div className="px-3 py-2 text-xs font-semibold text-gray-500 uppercase">Invoices Report</div>
-              <button 
+                </>
+              )}
+              
+              {hasPermission('invoices', 'read') && (
+                <>
+                  <div className="px-3 py-2 text-xs font-semibold text-gray-500 uppercase">Invoices Report</div>
+                  <button 
                 onClick={() => handleExport('invoices', 'csv')}
                 className="w-full px-4 py-2 text-left text-sm hover:bg-gray-50 flex items-center gap-2"
               >
@@ -309,6 +355,8 @@ export default function DashboardPage() {
               >
                 <Download className="w-4 h-4" /> Export as PDF
               </button>
+                </>
+              )}
             </div>
           )}
         </div>
@@ -353,24 +401,27 @@ export default function DashboardPage() {
       {/* Charts Row 1 */}
       <div className="grid grid-cols-3 gap-4">
         {/* Leads by Month */}
-        <div className="col-span-2 bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
-          <h3 className="font-semibold mb-4">Leads by Month</h3>
-          <div className="h-64">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={leadsByMonth}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
-                <XAxis dataKey="month" tick={{ fontSize: 12 }} />
-                <YAxis tick={{ fontSize: 12 }} />
-                <Tooltip />
-                <Bar dataKey="count" fill="#5A4FB5" radius={[4, 4, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
+        {hasPermission('leads', 'read') && (
+          <div className="col-span-2 bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
+            <h3 className="font-semibold mb-4">Leads by Month</h3>
+            <div className="h-64">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={leadsByMonth}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
+                  <XAxis dataKey="month" tick={{ fontSize: 12 }} />
+                  <YAxis tick={{ fontSize: 12 }} />
+                  <Tooltip />
+                  <Bar dataKey="count" fill="#5A4FB5" radius={[4, 4, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Lead Sources */}
-        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
-          <h3 className="font-semibold mb-4">Lead Sources</h3>
+        {hasPermission('leads', 'read') && (
+          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
+            <h3 className="font-semibold mb-4">Lead Sources</h3>
           <div className="h-48">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
@@ -407,17 +458,19 @@ export default function DashboardPage() {
             ))}
           </div>
         </div>
+        )}
       </div>
 
       {/* Charts Row 2 */}
       <div className="grid grid-cols-3 gap-4">
         {/* Revenue Chart */}
-        <div className="col-span-2 bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
-          <h3 className="font-semibold mb-4">Revenue Estimation vs Realization</h3>
-          <div className="h-64">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={revenueByMonth}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
+        {hasPermission('invoices', 'read') && (
+          <div className="col-span-2 bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
+            <h3 className="font-semibold mb-4">Revenue Estimation vs Realization</h3>
+            <div className="h-64">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={revenueByMonth}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
                 <XAxis dataKey="month" tick={{ fontSize: 12 }} />
                 <YAxis tick={{ fontSize: 12 }} tickFormatter={(v) => formatNumber(v)} />
                 <Tooltip formatter={(value) => formatCurrency(Number(value) || 0)} />
@@ -441,12 +494,14 @@ export default function DashboardPage() {
             </ResponsiveContainer>
           </div>
         </div>
+        )}
 
         {/* Pipeline Overview */}
-        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
-          <h3 className="font-semibold mb-4">Pipeline Overview</h3>
-          <div className="space-y-3">
-            {pipeline.map((stage) => (
+        {hasPermission('leads', 'read') && (
+          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
+            <h3 className="font-semibold mb-4">Pipeline Overview</h3>
+            <div className="space-y-3">
+              {pipeline.map((stage) => (
               <div key={stage.stage} className="space-y-1">
                 <div className="flex items-center justify-between text-sm">
                   <span className="text-gray-600">{stage.stage.replace(/_/g, ' ')}</span>
@@ -464,13 +519,15 @@ export default function DashboardPage() {
             ))}
           </div>
         </div>
+        )}
       </div>
 
-      {/* Recent Activity & Upcoming */}
+      {/* Recent Deals and Activities */}
       <div className="grid grid-cols-2 gap-4">
         {/* Recent Deals */}
-        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
-          <h3 className="font-semibold mb-4">Recent Deals</h3>
+        {hasPermission('leads', 'read') && (
+          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
+            <h3 className="font-semibold mb-4">Recent Deals</h3>
           <div className="space-y-3">
             {recentDeals.length === 0 ? (
               <p className="text-sm text-muted text-center py-8">No recent deals</p>
@@ -503,15 +560,17 @@ export default function DashboardPage() {
             )}
           </div>
         </div>
+        )}
 
         {/* Upcoming Activities */}
-        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
-          <h3 className="font-semibold mb-4">Upcoming Activities</h3>
-          <div className="space-y-3">
-            {upcomingActivities.length === 0 ? (
-              <p className="text-sm text-muted text-center py-8">No upcoming activities</p>
-            ) : (
-              upcomingActivities.map((activity) => {
+        {hasPermission('team', 'read') && (
+          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
+            <h3 className="font-semibold mb-4">Upcoming Activities</h3>
+            <div className="space-y-3">
+              {upcomingActivities.length === 0 ? (
+                <p className="text-sm text-muted text-center py-8">No upcoming activities</p>
+              ) : (
+                upcomingActivities.map((activity) => {
                 // Get activity title based on type
                 const getActivityTitle = () => {
                   switch (activity.type) {
@@ -582,6 +641,7 @@ export default function DashboardPage() {
             )}
           </div>
         </div>
+        )}
       </div>
     </div>
   );

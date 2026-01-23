@@ -27,9 +27,9 @@ import {
 
 const navigation = [
   { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
-  { name: 'Leads', href: '/leads', icon: Kanban },
+  { name: 'Leads', href: '/leads', icon: Kanban, permission: { resource: 'leads', action: 'read' } },
   { name: 'Team', href: '/team', icon: Users },
-  { name: 'Invoices', href: '/invoices', icon: FileText },
+  { name: 'Invoices', href: '/invoices', icon: FileText, permission: { resource: 'invoices', action: 'read' } },
   { name: 'Notifications', href: '/notifications', icon: Bell, showBadge: true },
 ];
 
@@ -43,7 +43,7 @@ export default function Sidebar() {
   const pathname = usePathname();
   const { user, logout } = useAuth();
   const { unreadCount, setUnreadCount, isConnected } = useSocket();
-  const { teams, currentTeam, switchTeam } = useTeam();
+  const { teams, currentTeam, switchTeam, hasPermission } = useTeam();
   const [isTeamDropdownOpen, setIsTeamDropdownOpen] = useState(false);
 
   useEffect(() => {
@@ -189,6 +189,11 @@ export default function Sidebar() {
         {/* Main Navigation */}
         <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
           {navigation.map((item) => {
+            // Hide menu if no permission
+            if (item.permission && !hasPermission(item.permission.resource, item.permission.action)) {
+              return null;
+            }
+
             const isActive = pathname === item.href || pathname.startsWith(item.href + '/');
             return (
               <Link

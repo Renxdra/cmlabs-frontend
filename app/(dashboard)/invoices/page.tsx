@@ -5,6 +5,7 @@ import { useTeam } from '@/lib/team-context';
 import { invoicesApi, leadsApi } from '@/lib/api';
 import { INVOICE_STATUSES } from '@/lib/constants';
 import { formatCurrency, formatDate } from '@/lib/utils';
+import PermissionDenied from '@/components/PermissionDenied';
 import {
   Plus,
   Search,
@@ -47,6 +48,11 @@ export default function InvoicesPage() {
   const [statusFilter, setStatusFilter] = useState('');
   const [showAddModal, setShowAddModal] = useState(false);
   const [selectedInvoice, setSelectedInvoice] = useState<string | null>(null);
+  const [permissionDenied, setPermissionDenied] = useState<{ isOpen: boolean; action: string; resource: string }>({
+    isOpen: false,
+    action: '',
+    resource: '',
+  });
 
   useEffect(() => {
     fetchInvoices();
@@ -77,6 +83,12 @@ export default function InvoicesPage() {
   };
 
   const handleStatusChange = async (id: string, status: string) => {
+    // Check permission
+    if (!hasPermission('invoices', 'update')) {
+      setPermissionDenied({ isOpen: true, action: 'update', resource: 'invoices' });
+      return;
+    }
+
     try {
       await invoicesApi.updateStatus(id, status);
       await fetchInvoices();
@@ -85,6 +97,14 @@ export default function InvoicesPage() {
       const errorMessage = error.response?.data?.message || 'Failed to update invoice status';
       alert(errorMessage);
     }
+  };
+
+  const handleViewInvoice = (id: string) => {
+    if (!hasPermission('invoices', 'read')) {
+      setPermissionDenied({ isOpen: true, action: 'read', resource: 'invoices' });
+      return;
+    }
+    setSelectedInvoice(id);
   };
 
   const getStatusColor = (status: string) => {
@@ -243,7 +263,7 @@ export default function InvoicesPage() {
                     <div className="flex items-center gap-2">
                       {hasPermission('invoices', 'read') && (
                         <button 
-                          onClick={() => setSelectedInvoice(invoice.id)}
+                          onClick={() => handleViewInvoice(invoice.id)}
                           className="p-2 hover:bg-gray-100 rounded-lg text-gray-500" 
                           title="View"
                         >
@@ -296,6 +316,14 @@ export default function InvoicesPage() {
           onClose={() => setSelectedInvoice(null)}
         />
       )}
+
+      {/* Permission Denied Notification */}
+      <PermissionDenied
+        isOpen={permissionDenied.isOpen}
+        onClose={() => setPermissionDenied({ isOpen: false, action: '', resource: '' })}
+        action={permissionDenied.action}
+        resource={permissionDenied.resource}
+      />
     </div>
   );
 }

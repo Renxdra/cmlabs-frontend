@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useTeam } from '@/lib/team-context';
+import { usePeriod } from '@/lib/period-context';
 import { invoicesApi, leadsApi } from '@/lib/api';
 import { INVOICE_STATUSES } from '@/lib/constants';
 import { formatCurrency, formatDate } from '@/lib/utils';
@@ -42,6 +43,7 @@ interface Lead {
 
 export default function InvoicesPage() {
   const { hasPermission } = useTeam();
+  const { getApiParams } = usePeriod();
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [leads, setLeads] = useState<Lead[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -57,11 +59,17 @@ export default function InvoicesPage() {
   useEffect(() => {
     fetchInvoices();
     fetchLeads();
-  }, [statusFilter]);
+  }, [statusFilter, getApiParams]);
 
   const fetchInvoices = async () => {
     try {
-      const params = statusFilter ? { status: statusFilter } : {};
+      const params: any = statusFilter ? { status: statusFilter } : {};
+      
+      // Add period filter parameters
+      const periodParams = getApiParams();
+      if (periodParams.year !== undefined) params.year = periodParams.year;
+      if (periodParams.month !== undefined) params.month = periodParams.month;
+      
       const response = await invoicesApi.getAll(params);
       const invoicesData = response.data.data?.invoices || response.data.data || [];
       setInvoices(Array.isArray(invoicesData) ? invoicesData : []);

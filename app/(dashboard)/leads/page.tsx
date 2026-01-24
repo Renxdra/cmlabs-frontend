@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea/dnd';
 import { useTeam } from '@/lib/team-context';
+import { usePeriod } from '@/lib/period-context';
 import { leadsApi, CreateLeadData, teamApi } from '@/lib/api';
 import { LEAD_STAGES, LEAD_PRIORITIES, LEAD_SOURCES } from '@/lib/constants';
 import { formatCurrency, getPriorityColor } from '@/lib/utils';
@@ -43,6 +44,7 @@ interface KanbanData {
 
 export default function LeadsPage() {
   const { hasPermission } = useTeam();
+  const { getApiParams } = usePeriod();
   const [kanbanData, setKanbanData] = useState<KanbanData>({});
   const [isLoading, setIsLoading] = useState(true);
   const [showAddModal, setShowAddModal] = useState(false);
@@ -64,7 +66,7 @@ export default function LeadsPage() {
   useEffect(() => {
     fetchKanbanData();
     fetchAssignableMembers();
-  }, [showArchived, filters]);
+  }, [showArchived, filters, getApiParams]);
 
   const fetchAssignableMembers = async () => {
     try {
@@ -83,6 +85,11 @@ export default function LeadsPage() {
       if (filters.priority) params.priority = filters.priority;
       if (filters.source) params.source = filters.source;
       if (filters.picId) params.picId = filters.picId;
+      
+      // Add period filter parameters
+      const periodParams = getApiParams();
+      if (periodParams.year !== undefined) params.year = periodParams.year;
+      if (periodParams.month !== undefined) params.month = periodParams.month;
       
       const response = await leadsApi.getKanban(params);
       const data: KanbanData = {};

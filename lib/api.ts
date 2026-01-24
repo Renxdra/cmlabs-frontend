@@ -120,20 +120,23 @@ export const authApi = {
 
 // Dashboard API
 export const dashboardApi = {
-  getAnalytics: (period?: string) =>
-    api.get('/dashboard/analytics', { params: { period } }),
+  getAnalytics: (period?: string, year?: number, month?: number) =>
+    api.get('/dashboard/analytics', { params: { period, year, month } }),
   
-  getLeadsByMonth: (year?: number) =>
-    api.get('/dashboard/leads-by-month', { params: { year } }),
+  getLeadsByMonth: (year?: number, month?: number) =>
+    api.get('/dashboard/leads-by-month', { params: { year, month } }),
   
-  getRevenueByMonth: (year?: number) =>
-    api.get('/dashboard/revenue-by-month', { params: { year } }),
+  getRevenueByMonth: (year?: number, month?: number) =>
+    api.get('/dashboard/revenue-by-month', { params: { year, month } }),
   
-  getLeadSources: () => api.get('/dashboard/lead-sources'),
+  getLeadSources: (year?: number, month?: number) => 
+    api.get('/dashboard/lead-sources', { params: { year, month } }),
   
-  getPipelineOverview: () => api.get('/dashboard/pipeline-overview'),
+  getPipelineOverview: (year?: number, month?: number) => 
+    api.get('/dashboard/pipeline-overview', { params: { year, month } }),
   
-  getRecentDeals: () => api.get('/dashboard/recent-deals'),
+  getRecentDeals: (year?: number, month?: number) => 
+    api.get('/dashboard/recent-deals', { params: { year, month } }),
   
   getUpcomingActivities: () => api.get('/dashboard/upcoming-activities'),
 };
@@ -156,6 +159,8 @@ export const leadsApi = {
     label?: string;
     search?: string;
     isArchived?: string;
+    startDate?: string;
+    endDate?: string;
   }) => api.get('/leads/kanban', { params }),
   
   getById: (id: string) => api.get(`/leads/${id}`),
@@ -319,7 +324,7 @@ export const teamsApi = {
 
 // Invoices API
 export const invoicesApi = {
-  getAll: (params?: { status?: string; leadId?: string }) =>
+  getAll: (params?: { status?: string; leadId?: string; startDate?: string; endDate?: string }) =>
     api.get('/invoices', { params }),
   
   getById: (id: string) => api.get(`/invoices/${id}`),
@@ -398,6 +403,7 @@ export interface CreateLeadData {
   source?: string;
   dueDate?: string;
   description?: string;
+  picId?: string;
 }
 
 export interface CreateMeetingData {

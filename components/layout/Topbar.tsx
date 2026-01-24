@@ -3,9 +3,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '@/lib/auth-context';
 import { useSocket } from '@/lib/socket-context';
+import { usePeriod } from '@/lib/period-context';
 import { notificationsApi, searchApi } from '@/lib/api';
 import { useRouter } from 'next/navigation';
-import { Search, Bell, ChevronDown, Loader2, FileText, Users, Receipt } from 'lucide-react';
+import { Search, Bell, ChevronDown, Loader2, FileText, Users, Receipt, Calendar, X } from 'lucide-react';
 
 interface SearchResults {
   leads: Array<{
@@ -38,13 +39,19 @@ interface SearchResults {
 export default function Topbar() {
   const { user } = useAuth();
   const router = useRouter();
+  const { periodFilter, setPeriodFilter, getPeriodLabel } = usePeriod();
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<SearchResults | null>(null);
   const [isSearching, setIsSearching] = useState(false);
   const [showResults, setShowResults] = useState(false);
+  const [showPeriodDropdown, setShowPeriodDropdown] = useState(false);
+  const [showCustomMonthPicker, setShowCustomMonthPicker] = useState(false);
+  const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
+  const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth());
   const { unreadCount, setUnreadCount } = useSocket();
   const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const searchRef = useRef<HTMLDivElement>(null);
+  const periodDropdownRef = useRef<HTMLDivElement>(null);
 
   // Handle search with debounce
   useEffect(() => {
@@ -85,11 +92,41 @@ export default function Topbar() {
       if (searchRef.current && !searchRef.current.contains(event.target as Node)) {
         setShowResults(false);
       }
+      if (periodDropdownRef.current && !periodDropdownRef.current.contains(event.target as Node)) {
+        setShowPeriodDropdown(false);
+      }
     };
 
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
+
+  const handlePeriodChange = (type: 'this_week' | 'this_month' | 'custom') => {
+    if (type === 'custom') {
+      setShowCustomMonthPicker(true);
+      setShowPeriodDropdown(false);
+    } else {
+      setPeriodFilter({ type });
+      setShowPeriodDropdown(false);
+    }
+  };
+
+  const handleCustomMonthApply = () => {
+    const newFilter = {
+      type: 'custom' as const,
+      year: selectedYear,
+      month: selectedMonth,
+    };
+    setPeriodFilter(newFilter);
+    setShowCustomMonthPicker(false);
+  };
+
+  const months = [
+    'January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December'
+  ];
+
+  const years = Array.from({ length: 5 }, (_, i) => new Date().getFullYear() - i);
 
   const handleResultClick = (type: 'lead' | 'team' | 'invoice', id: string) => {
     setShowResults(false);
@@ -112,8 +149,9 @@ export default function Topbar() {
   };
 
   return (
-    <header className="sticky top-0 z-40 bg-white/80 backdrop-blur-md border border-gray-100 rounded-2xl shadow-sm px-4 py-3 mb-4">
-      <div className="flex items-center justify-between gap-4">
+    <>
+      <header className="sticky top-0 z-40 bg-white/80 backdrop-blur-md border border-gray-100 rounded-2xl shadow-sm px-4 py-3 mb-4">
+        <div className="flex items-center justify-between gap-4">
         {/* Search */}
         <div className="flex-1 max-w-md relative" ref={searchRef}>
           <div className="relative">
@@ -238,10 +276,51 @@ export default function Topbar() {
         {/* Right Actions */}
         <div className="flex items-center gap-3">
           {/* Period Filter */}
-          <button className="flex items-center gap-2 px-3 py-2 text-sm text-gray-500 bg-white border border-gray-200 rounded-full hover:bg-gray-50">
-            <span>This Month</span>
-            <ChevronDown className="w-4 h-4" />
-          </button>
+          <div className="relative" ref={periodDropdownRef}>
+            <button 
+              onClick={() => setShowPeriodDropdown(!showPeriodDropdown)}
+              className="flex items-center gap-2 px-3 py-2 text-sm text-gray-500 bg-white border border-gray-200 rounded-full hover:bg-gray-50"
+            >
+              <Calendar className="w-4 h-4" />
+              <span>{getPeriodLabel()}</span>
+              <ChevronDown className="w-4 h-4" />
+            </button>
+
+            {/* Period Dropdown */}
+            {showPeriodDropdown && (
+              <div className="absolute top-full right-0 mt-2 w-56 bg-white border border-gray-200 rounded-xl shadow-lg z-50">
+                <div className="p-2">
+                  <button
+                    onClick={() => handlePeriodChange('this_week')}
+                    className={`w-full text-left px-3 py-2 rounded-lg text-sm flex items-center gap-2 transition-colors ${
+                      periodFilter.type === 'this_week' ? 'bg-primary text-white' : 'hover:bg-gray-50'
+                    }`}
+                  >
+                    <Calendar className="w-4 h-4" />
+                    This Week
+                  </button>
+                  <button
+                    onClick={() => handlePeriodChange('this_month')}
+                    className={`w-full text-left px-3 py-2 rounded-lg text-sm flex items-center gap-2 transition-colors ${
+                      periodFilter.type === 'this_month' ? 'bg-primary text-white' : 'hover:bg-gray-50'
+                    }`}
+                  >
+                    <Calendar className="w-4 h-4" />
+                    This Month
+                  </button>
+                  <button
+                    onClick={() => handlePeriodChange('custom')}
+                    className={`w-full text-left px-3 py-2 rounded-lg text-sm flex items-center gap-2 transition-colors ${
+                      periodFilter.type === 'custom' ? 'bg-primary text-white' : 'hover:bg-gray-50'
+                    }`}
+                  >
+                    <Calendar className="w-4 h-4" />
+                    Custom Month
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
 
           {/* Notifications */}
           <button 
@@ -269,5 +348,55 @@ export default function Topbar() {
         </div>
       </div>
     </header>
+
+      {/* Custom Month Picker Modal - Outside of header for proper viewport centering */}
+      {showCustomMonthPicker && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[100] p-4">
+          <div className="bg-white rounded-2xl p-6 w-full max-w-md">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-lg font-bold">Select Month</h3>
+              <button 
+                onClick={() => setShowCustomMonthPicker(false)}
+                className="p-2 hover:bg-gray-100 rounded-lg"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Year</label>
+                <select
+                  value={selectedYear}
+                  onChange={(e) => setSelectedYear(Number(e.target.value))}
+                  className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20"
+                >
+                  {years.map((year) => (
+                    <option key={year} value={year}>{year}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Month</label>
+                <select
+                  value={selectedMonth}
+                  onChange={(e) => setSelectedMonth(Number(e.target.value))}
+                  className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20"
+                >
+                  {months.map((month, index) => (
+                    <option key={month} value={index}>{month}</option>
+                  ))}
+                </select>
+              </div>
+              <button
+                onClick={handleCustomMonthApply}
+                className="w-full px-4 py-2.5 bg-primary text-white rounded-xl text-sm font-medium hover:bg-primary/90"
+              >
+                Apply
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   );
 }

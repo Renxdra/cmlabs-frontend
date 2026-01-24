@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { dashboardApi, reportsApi } from '@/lib/api';
 import { useTeam } from '@/lib/team-context';
+import { usePeriod } from '@/lib/period-context';
 import { formatCurrency, formatNumber } from '@/lib/utils';
 import {
   TrendingUp,
@@ -114,6 +115,7 @@ const COLORS = ['#5A4FB5', '#CAA9FF', '#C7FB00', '#2D8EFF', '#FFAB00', '#257047'
 
 export default function DashboardPage() {
   const { hasPermission } = useTeam();
+  const { periodFilter, getApiParams } = usePeriod();
   const [analytics, setAnalytics] = useState<Analytics | null>(null);
   const [leadsByMonth, setLeadsByMonth] = useState<LeadsByMonth[]>([]);
   const [revenueByMonth, setRevenueByMonth] = useState<RevenueByMonth[]>([]);
@@ -126,23 +128,51 @@ export default function DashboardPage() {
   const [showExportMenu, setShowExportMenu] = useState(false);
 
   useEffect(() => {
+    console.log('Dashboard useEffect triggered with periodFilter:', periodFilter);
     fetchDashboardData();
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [periodFilter.type, periodFilter.year, periodFilter.month, periodFilter.startDate, periodFilter.endDate]);
+
+  // Debug state changes
+  useEffect(() => {
+    console.log('leadsByMonth state changed:', leadsByMonth);
+  }, [leadsByMonth]);
+
+  useEffect(() => {
+    console.log('revenueByMonth state changed:', revenueByMonth);
+  }, [revenueByMonth]);
+
+  useEffect(() => {
+    console.log('analytics state changed:', analytics);
+  }, [analytics]);
 
   const fetchDashboardData = async () => {
     try {
+      setIsLoading(true);
+      // Get period parameters
+      const periodParams = getApiParams();
+
       // Prepare all API calls
       const apiCalls = [];
 
       // Analytics requires team read permission
+      // For custom period, send year and month; otherwise use period parameter
       if (hasPermission('team', 'read')) {
-        apiCalls.push(dashboardApi.getAnalytics().then(res => ({ type: 'analytics', data: res.data.data })));
+        const analyticsPeriod = periodParams.period || 'monthly';
+        apiCalls.push(
+          dashboardApi.getAnalytics(analyticsPeriod, periodParams.year, periodParams.month)
+            .then(res => {
+              console.log('Analytics API response:', res.data.data);
+              return { type: 'analytics', data: res.data.data };
+            })
+        );
       }
 
       // Leads data requires leads read permission
       if (hasPermission('leads', 'read')) {
-        apiCalls.push(dashboardApi.getLeadsByMonth().then(res => {
+        apiCalls.push(dashboardApi.getLeadsByMonth(periodParams.year, periodParams.month).then(res => {
           const data = res.data.data;
+          console.log('Leads API response:', data);
           let transformed;
           if (data?.months && data?.values) {
             transformed = data.months.map((month: string, index: number) => ({
@@ -158,7 +188,7 @@ export default function DashboardPage() {
 
       // Revenue data requires invoices read permission
       if (hasPermission('invoices', 'read')) {
-        apiCalls.push(dashboardApi.getRevenueByMonth().then(res => {
+        apiCalls.push(dashboardApi.getRevenueByMonth(periodParams.year, periodParams.month).then(res => {
           const data = res.data.data;
           let transformed;
           if (data?.months && data?.estimation) {
@@ -176,17 +206,17 @@ export default function DashboardPage() {
 
       // Lead sources requires leads read permission
       if (hasPermission('leads', 'read')) {
-        apiCalls.push(dashboardApi.getLeadSources().then(res => ({ type: 'leadSources', data: Array.isArray(res.data.data) ? res.data.data : [] })));
+        apiCalls.push(dashboardApi.getLeadSources(periodParams.year, periodParams.month).then(res => ({ type: 'leadSources', data: Array.isArray(res.data.data) ? res.data.data : [] })));
       }
 
       // Pipeline overview requires leads read permission
       if (hasPermission('leads', 'read')) {
-        apiCalls.push(dashboardApi.getPipelineOverview().then(res => ({ type: 'pipeline', data: Array.isArray(res.data.data) ? res.data.data : [] })));
+        apiCalls.push(dashboardApi.getPipelineOverview(periodParams.year, periodParams.month).then(res => ({ type: 'pipeline', data: Array.isArray(res.data.data) ? res.data.data : [] })));
       }
 
       // Recent deals requires leads read permission
       if (hasPermission('leads', 'read')) {
-        apiCalls.push(dashboardApi.getRecentDeals().then(res => ({ type: 'recentDeals', data: Array.isArray(res.data.data) ? res.data.data : [] })));
+        apiCalls.push(dashboardApi.getRecentDeals(periodParams.year, periodParams.month).then(res => ({ type: 'recentDeals', data: Array.isArray(res.data.data) ? res.data.data : [] })));
       }
 
       // Upcoming activities requires team read permission
@@ -201,6 +231,7 @@ export default function DashboardPage() {
       results.forEach(result => {
         if (result.status === 'fulfilled') {
           const { type, data } = result.value;
+          console.log(`Setting ${type} state:`, data);
           switch (type) {
             case 'analytics':
               setAnalytics(data);

@@ -27,6 +27,8 @@ const PERMISSIONS: Permission[] = [
       { key: 'read', label: 'View' },
       { key: 'update', label: 'Edit' },
       { key: 'delete', label: 'Delete' },
+      { key: 'viewAll', label: 'View All (Ignore Hierarchy)' },
+      { key: 'assignMembers', label: 'Assign to Subordinates' },
     ],
   },
   {
@@ -86,6 +88,7 @@ export default function NewRolePage() {
   const [description, setDescription] = useState('');
   const [color, setColor] = useState('#6366f1');
   const [isDefault, setIsDefault] = useState(false);
+  const [reportToRoleId, setReportToRoleId] = useState('');
   const [permissions, setPermissions] = useState<Record<string, Record<string, boolean>>>(() => {
     const initial: Record<string, Record<string, boolean>> = {};
     PERMISSIONS.forEach(p => {
@@ -97,36 +100,45 @@ export default function NewRolePage() {
     return initial;
   });
   
+  const [availableRoles, setAvailableRoles] = useState<any[]>([]);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState('');
 
-  // Load role data if editing
+  // Load role data if editing and available roles
   useEffect(() => {
-    if (!currentTeam || !editRoleId) return;
+    if (!currentTeam) return;
 
-    const loadRole = async () => {
+    const loadData = async () => {
       try {
         setIsLoading(true);
         const response = await teamsApi.getRoles(currentTeam.id);
-        const role = response.data.data.find((r: any) => r.id === editRoleId);
+        const roles = response.data.data;
         
-        if (role) {
-          setName(role.name);
-          setDescription(role.description || '');
-          setColor(role.color || '#6366f1');
-          setIsDefault(role.isDefault || false);
-          setPermissions(role.permissions || {});
-        } else {
-          setError('Role not found');
+        // Set available roles (exclude current role if editing)
+        setAvailableRoles(editRoleId ? roles.filter((r: any) => r.id !== editRoleId) : roles);
+        
+        if (editRoleId) {
+          const role = roles.find((r: any) => r.id === editRoleId);
+          
+          if (role) {
+            setName(role.name);
+            setDescription(role.description || '');
+            setColor(role.color || '#6366f1');
+            setIsDefault(role.isDefault || false);
+            setReportToRoleId(role.reportToRoleId || '');
+            setPermissions(role.permissions || {});
+          } else {
+            setError('Role not found');
+          }
         }
       } catch (err) {
-        setError('Failed to load role');
+        setError('Failed to load data');
       } finally {
         setIsLoading(false);
       }
     };
 
-    loadRole();
+    loadData();
   }, [currentTeam, editRoleId]);
 
   const togglePermission = (resource: string, action: string) => {
@@ -176,6 +188,7 @@ export default function NewRolePage() {
           color,
           isDefault,
           permissions,
+          reportToRoleId: reportToRoleId || null,
         });
       } else {
         // Create new role
@@ -185,6 +198,7 @@ export default function NewRolePage() {
           color,
           isDefault,
           permissions,
+          reportToRoleId: reportToRoleId || null,
         });
       }
       
@@ -287,6 +301,27 @@ export default function NewRolePage() {
                 rows={2}
                 className="w-full px-4 py-2.5 rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
               />
+            </div>
+            
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Reports To (Role Hierarchy)
+              </label>
+              <select
+                value={reportToRoleId}
+                onChange={(e) => setReportToRoleId(e.target.value)}
+                className="w-full px-4 py-2.5 rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+              >
+                <option value="">No reporting (Top-level role)</option>
+                {availableRoles.map((role) => (
+                  <option key={role.id} value={role.id}>
+                    {role.name}
+                  </option>
+                ))}
+              </select>
+              <p className="text-xs text-gray-500 mt-1">
+                Members with this role will be visible to members of the selected role
+              </p>
             </div>
             
             <div className="flex items-center gap-3">

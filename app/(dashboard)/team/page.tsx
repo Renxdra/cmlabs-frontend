@@ -28,6 +28,8 @@ import {
   UserPlus,
   Save,
   AlertCircle,
+  ArrowUp,
+  ArrowDown,
   Check,
   Copy,
 } from 'lucide-react';
@@ -57,6 +59,15 @@ interface TeamRole {
   color: string | null;
   permissions: Record<string, Record<string, boolean>>;
   isDefault: boolean;
+  reportToRoleId?: string | null;
+  reportToRole?: {
+    id: string;
+    name: string;
+  } | null;
+  subordinateRoles?: Array<{
+    id: string;
+    name: string;
+  }>;
   _count?: { members: number };
 }
 
@@ -652,6 +663,22 @@ export default function TeamPage() {
                       <p className="text-sm text-muted mb-3">
                         {role.description || 'No description'}
                       </p>
+                      {role.reportToRole && (
+                        <div className="mb-2 flex items-center gap-2 text-xs text-gray-600">
+                          <span className="flex items-center gap-1.5 px-2 py-1 bg-gray-100 rounded-lg">
+                            <ArrowUp className="w-3 h-3" />
+                            Reports to: <span className="font-medium">{role.reportToRole.name}</span>
+                          </span>
+                        </div>
+                      )}
+                      {role.subordinateRoles && role.subordinateRoles.length > 0 && (
+                        <div className="mb-2 flex items-center gap-2 text-xs text-gray-600">
+                          <span className="flex items-center gap-1.5 px-2 py-1 bg-blue-50 rounded-lg text-blue-700">
+                            <ArrowDown className="w-3 h-3" />
+                            Manages: {role.subordinateRoles.map(r => r.name).join(', ')}
+                          </span>
+                        </div>
+                      )}
                       <div className="flex items-center gap-4 text-xs text-muted">
                         <span className="flex items-center gap-1">
                           <Users className="w-3.5 h-3.5" />

@@ -2,7 +2,7 @@
 
 import { useState, useEffect, use } from 'react';
 import { useRouter } from 'next/navigation';
-import { leadsApi, activitiesApi } from '@/lib/api';
+import { leadsApi, activitiesApi, teamApi } from '@/lib/api';
 import { LEAD_STAGES, LEAD_PRIORITIES } from '@/lib/constants';
 import { formatCurrency, formatDate, getStageColor, getPriorityColor } from '@/lib/utils';
 import {
@@ -106,6 +106,7 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
   const [selectedActivity, setSelectedActivity] = useState<SelectedActivity | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
+  const [assignableMembers, setAssignableMembers] = useState<{ id: string; fullName: string }[]>([]);
   
   // Confirm modal states
   const [confirmModal, setConfirmModal] = useState<{
@@ -133,6 +134,7 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
     dueDate: '',
     description: '',
     labelInput: '',
+    picId: '',
   });
 
   // Form states
@@ -162,7 +164,18 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
 
   useEffect(() => {
     fetchLeadData();
+    fetchAssignableMembers();
   }, [id, filterType]);
+
+  const fetchAssignableMembers = async () => {
+    try {
+      const response = await teamApi.getAssignable();
+      setAssignableMembers(response.data.data || []);
+    } catch (error) {
+      console.error('Error fetching assignable members:', error);
+      setAssignableMembers([]);
+    }
+  };
 
   const fetchLeadData = async () => {
     try {
@@ -461,6 +474,7 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
         dueDate: lead.dueDate ? lead.dueDate.split('T')[0] : '',
         description: lead.description || '',
         labelInput: '',
+        picId: lead.pic?.id || '',
       });
       setShowEditModal(true);
     }
@@ -484,6 +498,7 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
         source: editForm.source,
         dueDate: editForm.dueDate || undefined,
         description: editForm.description,
+        picId: editForm.picId || undefined,
       });
       setShowEditModal(false);
       fetchLeadData();
@@ -1390,6 +1405,21 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
                   className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20"
                   placeholder="e.g., Website, Referral, Cold Call"
                 />
+              </div>
+              <div>
+                <label className="block text-sm font-medium mb-1">Assign To</label>
+                <select
+                  value={editForm.picId}
+                  onChange={(e) => setEditForm({ ...editForm, picId: e.target.value })}
+                  className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20"
+                >
+                  <option value="">Unassigned</option>
+                  {assignableMembers.map((member) => (
+                    <option key={member.id} value={member.id}>
+                      {member.fullName}
+                    </option>
+                  ))}
+                </select>
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>

@@ -241,6 +241,8 @@ export const teamApi = {
   
   getById: (id: string) => api.get(`/team/${id}`),
   
+  getAssignable: () => api.get('/team/assignable'),
+  
   create: (data: CreateTeamMemberData) => api.post('/team', data),
   
   update: (id: string, data: Partial<CreateTeamMemberData>) =>
@@ -433,7 +435,6 @@ export interface CreateTeamMemberData {
   role: 'ADMIN' | 'PROJECT_MANAGER' | 'SALES' | 'VIEWER';
   department?: string;
   phone?: string;
-  reportsToId?: string;
 }
 
 export interface CreateInvoiceData {
@@ -479,6 +480,7 @@ export interface CreateTeamRoleData {
   color?: string;
   permissions: Record<string, Record<string, boolean>>;
   isDefault?: boolean;
+  reportToRoleId?: string;
 }
 
 export interface TeamSmtpConfigData {

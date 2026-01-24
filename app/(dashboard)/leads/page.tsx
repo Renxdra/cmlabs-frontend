@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea/dnd';
 import { useTeam } from '@/lib/team-context';
-import { leadsApi, CreateLeadData } from '@/lib/api';
+import { leadsApi, CreateLeadData, teamApi } from '@/lib/api';
 import { LEAD_STAGES, LEAD_PRIORITIES, LEAD_SOURCES } from '@/lib/constants';
 import { formatCurrency, getPriorityColor } from '@/lib/utils';
 import PermissionDenied from '@/components/PermissionDenied';
@@ -49,6 +49,7 @@ export default function LeadsPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [showFilters, setShowFilters] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
+  const [assignableMembers, setAssignableMembers] = useState<{ id: string; fullName: string }[]>([]);
   const [permissionDenied, setPermissionDenied] = useState<{ isOpen: boolean; action: string; resource: string }>({
     isOpen: false,
     action: '',
@@ -62,7 +63,18 @@ export default function LeadsPage() {
 
   useEffect(() => {
     fetchKanbanData();
+    fetchAssignableMembers();
   }, [showArchived, filters]);
+
+  const fetchAssignableMembers = async () => {
+    try {
+      const response = await teamApi.getAssignable();
+      setAssignableMembers(response.data.data || []);
+    } catch (error) {
+      console.error('Error fetching assignable members:', error);
+      setAssignableMembers([]);
+    }
+  };
 
   const fetchKanbanData = async () => {
     try {
@@ -241,6 +253,21 @@ export default function LeadsPage() {
               </select>
             </div>
             <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Assigned To</label>
+              <select
+                value={filters.picId}
+                onChange={(e) => setFilters({ ...filters, picId: e.target.value })}
+                className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/20"
+              >
+                <option value="">All Members</option>
+                {assignableMembers.map((member) => (
+                  <option key={member.id} value={member.id}>
+                    {member.fullName}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
               <label className="block text-sm font-medium text-gray-700 mb-2">Source</label>
               <select
                 value={filters.source}
@@ -402,7 +429,11 @@ export default function LeadsPage() {
 
       {/* Add Lead Modal */}
       {showAddModal && (
-        <AddLeadModal onClose={() => setShowAddModal(false)} onSubmit={handleAddLead} />
+        <AddLeadModal 
+          onClose={() => setShowAddModal(false)} 
+          onSubmit={handleAddLead}
+          assignableMembers={assignableMembers}
+        />
       )}
 
       {/* Permission Denied Notification */}
@@ -419,9 +450,11 @@ export default function LeadsPage() {
 function AddLeadModal({
   onClose,
   onSubmit,
+  assignableMembers,
 }: {
   onClose: () => void;
   onSubmit: (data: CreateLeadData) => Promise<{ success: boolean; error?: any }>;
+  assignableMembers: { id: string; fullName: string }[];
 }) {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string>('');
@@ -437,6 +470,7 @@ function AddLeadModal({
     contactPhone: '',
     source: '',
     description: '',
+    picId: '',
   });
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -583,6 +617,22 @@ function AddLeadModal({
               {LEAD_SOURCES.map((source) => (
                 <option key={source} value={source}>
                   {source}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Assign To</label>
+            <select
+              value={formData.picId}
+              onChange={(e) => setFormData({ ...formData, picId: e.target.value })}
+              className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20"
+            >
+              <option value="">Unassigned (will be assigned to you)</option>
+              {assignableMembers.map((member) => (
+                <option key={member.id} value={member.id}>
+                  {member.fullName}
                 </option>
               ))}
             </select>

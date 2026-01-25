@@ -8,6 +8,8 @@ import { leadsApi, CreateLeadData, teamApi } from '@/lib/api';
 import { LEAD_STAGES, LEAD_PRIORITIES, LEAD_SOURCES } from '@/lib/constants';
 import { formatCurrency, getPriorityColor } from '@/lib/utils';
 import PermissionDenied from '@/components/PermissionDenied';
+import { Button, Card, Input, Badge, Loading } from '@/components/ui';
+import { PageHeader, FilterPanel, SearchBar, ToggleFilter } from '@/components/layout';
 import {
   Plus,
   Filter,
@@ -185,60 +187,41 @@ export default function LeadsPage() {
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center h-96">
-        <Loader2 className="w-8 h-8 animate-spin text-primary" />
-      </div>
+      <Loading size="lg" className="h-96" />
     );
   }
 
   return (
     <div className="space-y-4">
-      {/* Header */}
-      <div className="flex items-start justify-between">
-        <div>
-          <h1 className="text-2xl font-bold">Leads Management</h1>
-          <p className="text-muted text-sm mt-1">Kanban pipeline with drag & drop</p>
-        </div>
-        <div className="flex items-center gap-3">
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-            <input
-              type="text"
+      <PageHeader
+        title="Leads Management"
+        description="Kanban pipeline with drag & drop"
+        actions={
+          <div className="flex items-center gap-3">
+            <SearchBar
               placeholder="Search leads..."
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-10 pr-4 py-2 bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/20"
+              onChange={setSearchQuery}
             />
+            <ToggleFilter
+              label="Filters"
+              active={showFilters}
+              onToggle={() => setShowFilters(!showFilters)}
+            />
+            <ToggleFilter
+              label={showArchived ? 'Active Leads' : 'Archive'}
+              active={showArchived}
+              onToggle={() => setShowArchived(!showArchived)}
+            />
+            {hasPermission('leads', 'create') && (
+              <Button variant="primary" onClick={() => setShowAddModal(true)}>
+                <Plus className="w-4 h-4" />
+                Add Lead
+              </Button>
+            )}
           </div>
-          <button 
-            onClick={() => setShowFilters(!showFilters)}
-            className={`flex items-center gap-2 px-4 py-2 border rounded-xl text-sm hover:bg-gray-50 ${
-              showFilters ? 'bg-primary text-white hover:bg-primary/90' : 'bg-white border-gray-200'
-            }`}
-          >
-            <Filter className="w-4 h-4" />
-            Filters
-          </button>
-          <button 
-            onClick={() => setShowArchived(!showArchived)}
-            className={`flex items-center gap-2 px-4 py-2 border rounded-xl text-sm hover:bg-gray-50 ${
-              showArchived ? 'bg-primary text-white hover:bg-primary/90' : 'bg-white border-gray-200'
-            }`}
-          >
-            <Archive className="w-4 h-4" />
-            {showArchived ? 'Active Leads' : 'Archive'}
-          </button>
-          {hasPermission('leads', 'create') && (
-            <button
-              onClick={() => setShowAddModal(true)}
-              className="flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-xl text-sm font-medium hover:bg-primary/90"
-            >
-              <Plus className="w-4 h-4" />
-              Add Lead
-            </button>
-          )}
-        </div>
-      </div>
+        }
+      />
 
       {/* Filter Panel */}
       {showFilters && (

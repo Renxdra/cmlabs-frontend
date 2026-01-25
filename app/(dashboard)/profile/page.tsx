@@ -3,9 +3,11 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '@/lib/auth-context';
 import { profileApi, authApi } from '@/lib/api';
-import { Loader2, User, Mail, Phone, Building2, FileText, Save, Key, Link, Unlink } from 'lucide-react';
+import { User, Mail, Phone, Building2, FileText, Save, Key, Link, Unlink } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import ConfirmModal from '@/components/ConfirmModal';
+import { Button, Card, Input, Loading } from '@/components/ui';
+import { PageHeader, SectionCard } from '@/components/layout';
 
 interface Profile {
   id: string;
@@ -212,19 +214,16 @@ export default function ProfilePage() {
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center h-96">
-        <Loader2 className="w-8 h-8 animate-spin text-primary" />
-      </div>
+      <Loading size="lg" className="h-96" />
     );
   }
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div>
-        <h1 className="text-2xl font-bold">Profile Settings</h1>
-        <p className="text-muted text-sm mt-1">Manage your account settings and preferences</p>
-      </div>
+      <PageHeader
+        title="Profile Settings"
+        description="Manage your account settings and preferences"
+      />
 
       <div className="grid grid-cols-4 gap-6">
         {/* Sidebar */}
@@ -380,18 +379,10 @@ export default function ProfilePage() {
                 </div>
 
                 <div className="flex justify-end pt-4">
-                  <button
-                    type="submit"
-                    disabled={isSaving}
-                    className="flex items-center gap-2 px-6 py-2.5 bg-primary text-white rounded-xl font-medium hover:bg-primary/90 disabled:opacity-50"
-                  >
-                    {isSaving ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <Save className="w-4 h-4" />
-                    )}
+                  <Button variant="primary" type="submit" isLoading={isSaving}>
+                    <Save className="w-4 h-4" />
                     Save Changes
-                  </button>
+                  </Button>
                 </div>
               </form>
             </div>
@@ -450,18 +441,10 @@ export default function ProfilePage() {
                 </div>
 
                 <div className="flex justify-end pt-4">
-                  <button
-                    type="submit"
-                    disabled={isSaving}
-                    className="flex items-center gap-2 px-6 py-2.5 bg-primary text-white rounded-xl font-medium hover:bg-primary/90 disabled:opacity-50"
-                  >
-                    {isSaving ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <Key className="w-4 h-4" />
-                    )}
+                  <Button variant="primary" type="submit" isLoading={isSaving}>
+                    <Key className="w-4 h-4" />
                     Change Password
-                  </button>
+                  </Button>
                 </div>
               </form>
             </div>
@@ -499,33 +482,23 @@ export default function ProfilePage() {
                   </div>
 
                   {googleStatus?.isLinked ? (
-                    <button
-                      type="button"
+                    <Button
+                      variant="danger"
                       onClick={() => setShowUnlinkModal(true)}
-                      disabled={isGoogleLoading}
-                      className="flex items-center gap-2 px-4 py-2 border border-red-200 text-red-600 rounded-xl hover:bg-red-50 disabled:opacity-50"
+                      isLoading={isGoogleLoading}
                     >
-                      {isGoogleLoading ? (
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                      ) : (
-                        <Unlink className="w-4 h-4" />
-                      )}
+                      <Unlink className="w-4 h-4" />
                       Unlink
-                    </button>
+                    </Button>
                   ) : (
-                    <button
-                      type="button"
+                    <Button
+                      variant="primary"
                       onClick={handleLinkGoogle}
-                      disabled={isGoogleLoading}
-                      className="flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-xl hover:bg-primary/90 disabled:opacity-50"
+                      isLoading={isGoogleLoading}
                     >
-                      {isGoogleLoading ? (
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                      ) : (
-                        <Link className="w-4 h-4" />
-                      )}
+                      <Link className="w-4 h-4" />
                       Connect
-                    </button>
+                    </Button>
                   )}
                 </div>
               </div>

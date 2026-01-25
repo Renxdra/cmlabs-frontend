@@ -14,6 +14,8 @@ import {
   ExternalLink,
   HelpCircle,
 } from 'lucide-react';
+import { Button, Card, Input, Loading } from '@/components/ui';
+import { PageHeader, SearchBar } from '@/components/layout';
 
 const faqs = [
   {
@@ -87,26 +89,18 @@ export default function HelpPage() {
 
   return (
     <div className="space-y-6 max-w-4xl mx-auto">
-      {/* Header */}
-      <div className="text-center">
-        <div className="w-16 h-16 bg-primary/10 rounded-2xl flex items-center justify-center mx-auto mb-4">
-          <HelpCircle className="w-8 h-8 text-primary" />
-        </div>
-        <h1 className="text-2xl font-bold">Help Center</h1>
-        <p className="text-muted text-sm mt-1">
-          Find answers to common questions and get support
-        </p>
-      </div>
+      <PageHeader
+        title="Help Center"
+        description="Find answers to common questions and get support"
+        className="text-center"
+      />
 
       {/* Search */}
       <div className="relative max-w-xl mx-auto">
-        <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
-        <input
-          type="text"
+        <SearchBar
           placeholder="Search for help..."
           value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          className="w-full pl-12 pr-4 py-3 bg-white border border-gray-200 rounded-2xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 shadow-sm"
+          onChange={setSearchQuery}
         />
       </div>
 

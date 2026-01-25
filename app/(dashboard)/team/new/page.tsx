@@ -4,12 +4,9 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTeam } from '@/lib/team-context';
 import { teamsApi } from '@/lib/api';
-import {
-  Building2,
-  ArrowLeft,
-  Loader2,
-  AlertCircle,
-} from 'lucide-react';
+import { Building2, ArrowLeft, AlertCircle } from 'lucide-react';
+import { Button, Card, Input, Loading } from '@/components/ui';
+import { PageHeader } from '@/components/layout';
 
 export default function CreateTeamPage() {
   const router = useRouter();
@@ -84,19 +81,14 @@ export default function CreateTeamPage() {
         )}
 
         <form onSubmit={handleSubmit} className="space-y-6">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Team Name <span className="text-red-500">*</span>
-            </label>
-            <input
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="e.g., Sales Team, Marketing"
-              className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-primary/20 focus:border-primary focus:outline-none"
-              autoFocus
-            />
-          </div>
+          <Input
+            label="Team Name *"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="e.g., Sales Team, Marketing"
+            required
+            autoFocus
+          />
 
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2">
@@ -112,21 +104,12 @@ export default function CreateTeamPage() {
           </div>
 
           <div className="flex justify-end gap-4 pt-6">
-            <button
-              type="button"
-              onClick={() => router.back()}
-              className="px-6 py-2.5 text-gray-700 border border-gray-200 hover:bg-gray-50 rounded-xl transition-colors"
-            >
+            <Button variant="secondary" onClick={() => router.back()}>
               Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={isCreating || !name.trim()}
-              className="px-6 py-2.5 bg-primary text-white rounded-xl hover:bg-primary/90 disabled:opacity-50 flex items-center gap-2"
-            >
-              {isCreating && <Loader2 className="w-4 h-4 animate-spin" />}
+            </Button>
+            <Button type="submit" variant="primary" isLoading={isCreating} disabled={!name.trim()}>
               Create Team
-            </button>
+            </Button>
           </div>
         </form>
       </div>

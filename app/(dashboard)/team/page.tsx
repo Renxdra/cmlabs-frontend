@@ -34,6 +34,8 @@ import {
   Copy,
 } from 'lucide-react';
 import ConfirmModal from '@/components/ConfirmModal';
+import { Button, Card, Input, Badge, Loading } from '@/components/ui';
+import { PageHeader } from '@/components/layout';
 
 interface TeamMember {
   id: string;
@@ -347,9 +349,7 @@ export default function TeamPage() {
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center h-96">
-        <Loader2 className="w-8 h-8 animate-spin text-primary" />
-      </div>
+      <Loading size="lg" className="h-96" />
     );
   }
 
@@ -371,27 +371,16 @@ export default function TeamPage() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-start justify-between">
-        <div>
-          <h1 className="text-2xl font-bold flex items-center gap-3">
-            <Building2 className="w-7 h-7 text-primary" />
-            {currentTeam.name}
-          </h1>
-          <p className="text-muted text-sm mt-1">
-            {teamDetails?.description || 'Manage team members, roles, and settings'}
-          </p>
-        </div>
-        {hasPermission('team', 'invite') && (
-          <button
-            onClick={() => setShowInviteModal(true)}
-            className="flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-xl text-sm font-medium hover:bg-primary/90"
-          >
+      <PageHeader
+        title={currentTeam.name}
+        description={teamDetails?.description || 'Manage team members, roles, and settings'}
+        actions={hasPermission('team', 'invite') && (
+          <Button variant="primary" onClick={() => setShowInviteModal(true)}>
             <UserPlus className="w-4 h-4" />
             Invite Member
-          </button>
+          </Button>
         )}
-      </div>
+      />
 
       {/* Message Alert */}
       {message && (

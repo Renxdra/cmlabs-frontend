@@ -23,6 +23,7 @@ import {
   Check,
   Plus,
   Building2,
+  Crown,
 } from 'lucide-react';
 
 const navigation = [
@@ -30,6 +31,7 @@ const navigation = [
   { name: 'Leads', href: '/leads', icon: Kanban, permission: { resource: 'leads', action: 'read' } },
   { name: 'Team', href: '/team', icon: Users },
   { name: 'Invoices', href: '/invoices', icon: FileText, permission: { resource: 'invoices', action: 'read' } },
+  { name: 'Subscription', href: '/subscription', icon: Crown },
   { name: 'Notifications', href: '/notifications', icon: Bell, showBadge: true },
 ];
 
@@ -233,7 +235,7 @@ export default function Sidebar() {
             </div>
             <div className="flex-1 min-w-0">
               <p className="text-sm font-medium truncate">{user?.fullName || 'User'}</p>
-              <p className="text-xs text-muted truncate">{user?.role || 'Role'}</p>
+              <p className="text-xs text-muted truncate">{currentTeam?.role?.name || 'No role'}</p>
             </div>
           </div>
           <button

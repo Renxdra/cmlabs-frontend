@@ -388,6 +388,33 @@ export const searchApi = {
     api.get('/admin/search', { params: { q: query, limit } }),
 };
 
+// Subscription API
+export const subscriptionApi = {
+  // Plans
+  getPlans: () => api.get('/subscriptions/plans'),
+  
+  getPlanById: (id: string) => api.get(`/subscriptions/plans/${id}`),
+  
+  // User Subscription
+  getCurrentSubscription: () => api.get('/subscriptions/current'),
+  
+  getUsage: () => api.get('/subscriptions/usage'),
+  
+  createCheckout: (planId: string) => 
+    api.post('/subscriptions/create-checkout', { planId }),
+  
+  cancelSubscription: () => api.post('/subscriptions/cancel'),
+  
+  reactivateSubscription: () => api.post('/subscriptions/reactivate'),
+  
+  // Billing
+  getBillingHistory: () => api.get('/subscriptions/billing/history'),
+  
+  getInvoices: () => api.get('/subscriptions/invoices'),
+  
+  getInvoiceById: (id: string) => api.get(`/subscriptions/invoices/${id}`),
+};
+
 // Types
 export interface CreateLeadData {
   title: string;
@@ -497,3 +524,140 @@ export interface TeamSmtpConfigData {
   fromEmail: string;
   fromName?: string;
 }
+
+// Subscription Types
+export interface SubscriptionPlanData {
+  id: string;
+  name: string;
+  displayName: string;
+  description: string | null;
+  maxUsers: number;
+  maxTeams: number;
+  maxLeads: number;
+  priceMonthly: number;
+  features: string[] | null;
+  isActive: boolean;
+  sortOrder?: number;
+}
+
+export interface SubscriptionData {
+  hasSubscription: boolean;
+  subscription?: {
+    id: string;
+    status: string;
+    currentPeriodStart: string;
+    currentPeriodEnd: string;
+    cancelAtPeriodEnd: boolean;
+  };
+  plan: SubscriptionPlanData;
+  usage: {
+    users: number;
+    teams: number;
+    leads: number;
+    maxUsers: number;
+    maxTeams: number;
+    maxLeads: number;
+  };
+}
+
+export interface UsageData {
+  users: {
+    current: number;
+    limit: number;
+    percentage: number;
+  };
+  teams: {
+    current: number;
+    limit: number;
+    percentage: number;
+  };
+  leads: {
+    current: number;
+    limit: number;
+    percentage: number;
+  };
+}
+
+export interface CheckoutSession {
+  type: 'free' | 'paid';
+  invoiceId?: string;
+  invoiceUrl?: string;
+  invoiceNumber?: string;
+  expiresAt?: string;
+  subscription?: {
+    id: string;
+  };
+}
+
+export interface BillingHistoryItem {
+  id: string;
+  amount: number;
+  currency: string;
+  status: string;
+  paymentMethod: string | null;
+  xenditInvoiceId: string | null;
+  invoiceNumber: string;
+  invoiceUrl: string | null;
+  paidAt: string | null;
+  createdAt: string;
+}
+
+// Admin API
+export const adminApi = {
+  // Dashboard
+  getDashboardStats: () => api.get('/admin/dashboard/stats'),
+  
+  // Users
+  getUsers: (params?: { page?: number; limit?: number; search?: string; status?: string }) =>
+    api.get('/admin/users', { params }),
+  
+  getUserById: (id: string) => api.get(`/admin/users/${id}`),
+  
+  updateUser: (id: string, data: { status?: string; isSuperadmin?: boolean; department?: string }) =>
+    api.put(`/admin/users/${id}`, data),
+  
+  deleteUser: (id: string) => api.delete(`/admin/users/${id}`),
+  
+  setUserSubscription: (userId: string, data: { planId: string; status?: string }) =>
+    api.post(`/admin/users/${userId}/subscription`, data),
+  
+  // Teams
+  getTeams: (params?: { page?: number; limit?: number; search?: string }) =>
+    api.get('/admin/teams', { params }),
+  
+  deleteTeam: (id: string) => api.delete(`/admin/teams/${id}`),
+  
+  // Plans
+  getPlans: () => api.get('/admin/plans'),
+  
+  createPlan: (data: {
+    name: string;
+    displayName: string;
+    description?: string;
+    maxUsers?: number;
+    maxTeams?: number;
+    maxLeads?: number;
+    priceMonthly?: number;
+    features?: string[];
+    isActive?: boolean;
+  }) => api.post('/admin/plans', data),
+  
+  updatePlan: (id: string, data: Partial<{
+    name: string;
+    displayName: string;
+    description: string;
+    maxUsers: number;
+    maxTeams: number;
+    maxLeads: number;
+    priceMonthly: number;
+    features: string[];
+    isActive: boolean;
+    sortOrder: number;
+  }>) => api.put(`/admin/plans/${id}`, data),
+  
+  deletePlan: (id: string) => api.delete(`/admin/plans/${id}`),
+  
+  // Billing
+  getBillingOverview: (params?: { startDate?: string; endDate?: string }) =>
+    api.get('/admin/billing', { params }),
+};

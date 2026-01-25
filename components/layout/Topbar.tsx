@@ -342,7 +342,6 @@ export default function Topbar() {
             </div>
             <div>
               <p className="text-xs font-semibold">{user?.fullName || 'User'}</p>
-              <p className="text-[11px] text-gray-500">{user?.role || 'Role'}</p>
             </div>
           </div>
         </div>

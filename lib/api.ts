@@ -438,7 +438,6 @@ export interface CreateTeamMemberData {
   email: string;
   password: string;
   fullName: string;
-  role: 'ADMIN' | 'PROJECT_MANAGER' | 'SALES' | 'VIEWER';
   department?: string;
   phone?: string;
 }

@@ -88,12 +88,8 @@ function AuthCallbackContent() {
         // Force a small delay to ensure cookies are properly set and context updated
         await new Promise(resolve => setTimeout(resolve, 200));
 
-        // Redirect based on user status
-        if (isNewUser || userData.status === 'ONBOARDING') {
-          router.push('/dashboard');
-        } else {
-          router.push('/dashboard');
-        }
+        // Redirect to dashboard (superadmin should use separate login)
+        router.push('/dashboard');
       } catch (err) {
         console.error('Error fetching user data:', err);
         setError('Failed to complete authentication. Please try again.');

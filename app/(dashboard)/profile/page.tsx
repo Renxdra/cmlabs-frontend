@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '@/lib/auth-context';
 import { profileApi, authApi } from '@/lib/api';
-import { User, Mail, Phone, Building2, FileText, Save, Key, Link, Unlink } from 'lucide-react';
+import { User, Mail, Phone, FileText, Save, Key, Link, Unlink } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import ConfirmModal from '@/components/ConfirmModal';
 import { Button, Card, Input, Loading } from '@/components/ui';
@@ -15,7 +15,6 @@ interface Profile {
   fullName: string;
   role: string;
   status: string;
-  department?: string;
   phone?: string;
   bio?: string;
   avatar?: string;
@@ -43,7 +42,6 @@ export default function ProfilePage() {
   const [formData, setFormData] = useState({
     fullName: '',
     phone: '',
-    department: '',
     bio: '',
     skills: '',
   });
@@ -75,7 +73,6 @@ export default function ProfilePage() {
       setFormData({
         fullName: data.fullName || '',
         phone: data.phone || '',
-        department: data.department || '',
         bio: data.bio || '',
         skills: data.skills?.join(', ') || '',
       });
@@ -161,7 +158,6 @@ export default function ProfilePage() {
       const response = await profileApi.update({
         fullName: formData.fullName,
         phone: formData.phone || undefined,
-        department: formData.department || undefined,
         bio: formData.bio || undefined,
         skills: formData.skills ? formData.skills.split(',').map((s) => s.trim()) : undefined,
       });
@@ -329,22 +325,6 @@ export default function ProfilePage() {
                       onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
                       className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20"
                       placeholder="+62812345678"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">
-                      <div className="flex items-center gap-2">
-                        <Building2 className="w-4 h-4" />
-                        Department
-                      </div>
-                    </label>
-                    <input
-                      type="text"
-                      value={formData.department}
-                      onChange={(e) => setFormData({ ...formData, department: e.target.value })}
-                      className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20"
-                      placeholder="Sales"
                     />
                   </div>
                 </div>

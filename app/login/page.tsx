@@ -45,10 +45,16 @@ function LoginForm() {
     Cookies.remove('accessToken', cookieOptions);
     Cookies.remove('refreshToken', cookieOptions);
     Cookies.remove('user', cookieOptions);
+    Cookies.remove('superadminAccessToken', cookieOptions);
+    Cookies.remove('superadminRefreshToken', cookieOptions);
+    Cookies.remove('superadminUser', cookieOptions);
     // Also try without domain option
     Cookies.remove('accessToken');
     Cookies.remove('refreshToken');
     Cookies.remove('user');
+    Cookies.remove('superadminAccessToken');
+    Cookies.remove('superadminRefreshToken');
+    Cookies.remove('superadminUser');
     
     // Check for error in query params (from Google OAuth redirect)
     const errorParam = searchParams.get('error');
@@ -217,7 +223,7 @@ function LoginForm() {
           </button>
 
           <p className="mt-8 text-center text-sm text-gray-600">
-            Don&apos;t have an account?{' '}
+            Don't have an account?{' '}
             <Link href="/register" className="text-primary font-semibold hover:underline">
               Sign up
             </Link>

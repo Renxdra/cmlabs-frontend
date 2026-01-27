@@ -31,11 +31,20 @@ const api = axios.create({
     'Content-Type': 'application/json',
   },
   timeout: 30000, // 30 seconds timeout
+  withCredentials: true, // Required for CORS with credentials
 });
 
 // Request interceptor to add auth token and team context
 api.interceptors.request.use(
   (config) => {
+    // Check for superadmin token first
+    const superadminToken = Cookies.get('superadminAccessToken');
+    if (superadminToken) {
+      config.headers.Authorization = `Bearer ${superadminToken}`;
+      return config;
+    }
+    
+    // Regular user token
     const token = Cookies.get('accessToken');
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
@@ -465,7 +474,6 @@ export interface CreateTeamMemberData {
   email: string;
   password: string;
   fullName: string;
-  department?: string;
   phone?: string;
 }
 
@@ -485,7 +493,6 @@ export interface CreateInvoiceData {
 export interface UpdateProfileData {
   fullName?: string;
   phone?: string;
-  department?: string;
   bio?: string;
   avatar?: string;
   skills?: string[];
@@ -613,7 +620,7 @@ export const adminApi = {
   
   getUserById: (id: string) => api.get(`/admin/users/${id}`),
   
-  updateUser: (id: string, data: { status?: string; isSuperadmin?: boolean; department?: string }) =>
+  updateUser: (id: string, data: { status?: string }) =>
     api.put(`/admin/users/${id}`, data),
   
   deleteUser: (id: string) => api.delete(`/admin/users/${id}`),
@@ -660,4 +667,36 @@ export const adminApi = {
   // Billing
   getBillingOverview: (params?: { startDate?: string; endDate?: string }) =>
     api.get('/admin/billing', { params }),
+};
+
+// Superadmin API
+export const superadminApi = {
+  signIn: (email: string, password: string) =>
+    api.post('/superadmin/auth/signin', { email, password }),
+  
+  logout: () => api.post('/superadmin/auth/logout'),
+  
+  refreshToken: (refreshToken: string) =>
+    api.post('/superadmin/auth/refresh-token', { refreshToken }),
+  
+  getProfile: () => api.get('/superadmin/profile'),
+  
+  updateProfile: (data: { fullName?: string; phone?: string }) =>
+    api.put('/superadmin/profile', data),
+  
+  changePassword: (currentPassword: string, newPassword: string) =>
+    api.put('/superadmin/profile/password', { currentPassword, newPassword }),
+  
+  getDashboardStats: () => api.get('/superadmin/dashboard/stats'),
+  
+  getUsers: (params?: { page?: number; limit?: number; search?: string; status?: string }) =>
+    api.get('/superadmin/users', { params }),
+  
+  getTeams: (params?: { page?: number; limit?: number; search?: string }) =>
+    api.get('/superadmin/teams', { params }),
+  
+  getPlans: () => api.get('/superadmin/plans'),
+  
+  getBillingOverview: (params?: { startDate?: string; endDate?: string }) =>
+    api.get('/superadmin/billing', { params }),
 };

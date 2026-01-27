@@ -22,7 +22,6 @@ interface SearchResults {
     fullName: string;
     email: string;
     role: string;
-    department: string;
   }>;
   invoices: Array<{
     id: string;

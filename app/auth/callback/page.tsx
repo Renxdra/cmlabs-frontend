@@ -54,13 +54,7 @@ function AuthCallbackContent() {
     
     // Trigger custom cookie change event to notify AuthContext
     window.dispatchEvent(new Event('cookieChange'));
-    
-    // Force a small delay to ensure cookies are properly set and context updated
-    // AuthContext will handle fetching user data from /auth/me
-    setTimeout(() => {
-      // Redirect to dashboard
-      router.push('/dashboard');
-    }, 300);
+    window.location.href = '/dashboard';
   }, [router, searchParams]);
 
   if (error) {

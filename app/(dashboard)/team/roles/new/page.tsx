@@ -188,7 +188,7 @@ export default function NewRolePage() {
           color,
           isDefault,
           permissions,
-          reportToRoleId: reportToRoleId || null,
+          reportToRoleId: reportToRoleId || undefined,
         });
       } else {
         // Create new role
@@ -198,7 +198,7 @@ export default function NewRolePage() {
           color,
           isDefault,
           permissions,
-          reportToRoleId: reportToRoleId || null,
+          reportToRoleId: reportToRoleId || undefined,
         });
       }
       

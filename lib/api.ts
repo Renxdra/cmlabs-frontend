@@ -397,7 +397,7 @@ export const reportsApi = {
 // Search API
 export const searchApi = {
   global: (query: string, limit?: number) =>
-    api.get('/admin/search', { params: { q: query, limit } }),
+    api.get('/leads/search', { params: { q: query, limit } }),
 };
 
 // Subscription API

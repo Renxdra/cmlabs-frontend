@@ -44,6 +44,10 @@ export default function AdminUsersPage() {
   const [actionLoading, setActionLoading] = useState(false);
   const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
 
+  // Suspend form fields
+  const [suspendReason, setSuspendReason] = useState('');
+  const [suspendDuration, setSuspendDuration] = useState('');
+
   useEffect(() => {
     fetchUsers();
   }, [page, search]);
@@ -103,9 +107,14 @@ export default function AdminUsersPage() {
 
     setActionLoading(true);
     try {
-      await superadminApi.suspendUser(selectedUser.id);
+      await superadminApi.suspendUser(selectedUser.id, {
+        reason: suspendReason || undefined,
+        duration: suspendDuration ? parseInt(suspendDuration) : undefined,
+      });
       setShowSuspendModal(false);
       setSelectedUser(null);
+      setSuspendReason('');
+      setSuspendDuration('');
       fetchUsers();
     } catch (error) {
       console.error('Failed to suspend user:', error);
@@ -139,6 +148,8 @@ export default function AdminUsersPage() {
 
   const openSuspendModal = (user: User) => {
     setSelectedUser(user);
+    setSuspendReason('');
+    setSuspendDuration('');
     setShowSuspendModal(true);
     setActiveDropdown(null);
   };
@@ -343,27 +354,117 @@ export default function AdminUsersPage() {
       </div>
 
       {/* Status Change Modal */}
-      <ConfirmModal
-        isOpen={showStatusModal}
-        onCancel={() => setShowStatusModal(false)}
-        onConfirm={handleStatusChange}
-        title="Change User Status"
-        message={`Change status for ${selectedUser?.fullName} to ${newStatus}?`}
-        confirmText="Update Status"
-        isLoading={actionLoading}
-      />
+      {showStatusModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center">
+          <div className="absolute inset-0 bg-black/50" onClick={() => setShowStatusModal(false)} />
+          <div className="relative bg-white rounded-xl shadow-xl max-w-md w-full mx-4 overflow-hidden">
+            <div className="px-6 py-4 border-b border-gray-200">
+              <h3 className="text-lg font-semibold text-gray-800">Change User Status</h3>
+            </div>
+            <div className="px-6 py-4 space-y-4">
+              <p className="text-gray-600">
+                Change status for <strong>{selectedUser?.fullName}</strong>
+              </p>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Select Status</label>
+                <div className="space-y-2">
+                  {STATUS_OPTIONS.map((option) => (
+                    <label
+                      key={option.value}
+                      className={`flex items-center gap-3 p-3 rounded-lg border cursor-pointer transition-colors ${
+                        newStatus === option.value
+                          ? 'border-primary bg-primary/5'
+                          : 'border-gray-200 hover:bg-gray-50'
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="status"
+                        value={option.value}
+                        checked={newStatus === option.value}
+                        onChange={(e) => setNewStatus(e.target.value)}
+                        className="w-4 h-4 text-primary focus:ring-primary"
+                      />
+                      <span className={`px-2 py-1 text-xs font-medium rounded-full ${option.color}`}>
+                        {option.label}
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            </div>
+            <div className="px-6 py-4 border-t border-gray-200 flex justify-end gap-3">
+              <button
+                onClick={() => setShowStatusModal(false)}
+                className="px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-lg"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleStatusChange}
+                disabled={actionLoading}
+                className="px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary/90 disabled:opacity-50"
+              >
+                {actionLoading ? 'Updating...' : 'Update Status'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Suspend User Modal */}
-      <ConfirmModal
-        isOpen={showSuspendModal}
-        onCancel={() => setShowSuspendModal(false)}
-        onConfirm={handleSuspendUser}
-        title="Suspend User"
-        message={`Are you sure you want to suspend ${selectedUser?.fullName}? They will not be able to access the system.`}
-        confirmText="Suspend User"
-        variant="warning"
-        isLoading={actionLoading}
-      />
+      {showSuspendModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center">
+          <div className="absolute inset-0 bg-black/50" onClick={() => setShowSuspendModal(false)} />
+          <div className="relative bg-white rounded-xl shadow-xl max-w-md w-full mx-4 overflow-hidden">
+            <div className="px-6 py-4 border-b border-gray-200">
+              <h3 className="text-lg font-semibold text-gray-800">Suspend User</h3>
+            </div>
+            <div className="px-6 py-4 space-y-4">
+              <p className="text-gray-600">
+                Suspend <strong>{selectedUser?.fullName}</strong>? They will not be able to access the system.
+              </p>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Reason (optional)</label>
+                <textarea
+                  value={suspendReason}
+                  onChange={(e) => setSuspendReason(e.target.value)}
+                  placeholder="Enter reason for suspension..."
+                  className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary/30 resize-none"
+                  rows={3}
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Duration (days, optional)</label>
+                <input
+                  type="number"
+                  value={suspendDuration}
+                  onChange={(e) => setSuspendDuration(e.target.value)}
+                  placeholder="Leave empty for indefinite"
+                  min="1"
+                  className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary/30"
+                />
+                <p className="text-xs text-gray-500 mt-1">Leave empty to suspend indefinitely</p>
+              </div>
+            </div>
+            <div className="px-6 py-4 border-t border-gray-200 flex justify-end gap-3">
+              <button
+                onClick={() => setShowSuspendModal(false)}
+                className="px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-lg"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleSuspendUser}
+                disabled={actionLoading}
+                className="px-4 py-2 bg-yellow-600 text-white rounded-lg hover:bg-yellow-700 disabled:opacity-50"
+              >
+                {actionLoading ? 'Suspending...' : 'Suspend User'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Delete User Modal */}
       <ConfirmModal

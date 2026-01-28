@@ -39,19 +39,17 @@ function LoginForm() {
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [error, setError] = useState('');
 
-  // Clear any existing cookies when login page loads
+  // Clear any existing auth cookies when login page loads
   useEffect(() => {
     const cookieOptions = getCookieOptions();
     Cookies.remove('accessToken', cookieOptions);
     Cookies.remove('refreshToken', cookieOptions);
-    Cookies.remove('user', cookieOptions);
     Cookies.remove('superadminAccessToken', cookieOptions);
     Cookies.remove('superadminRefreshToken', cookieOptions);
     Cookies.remove('superadminUser', cookieOptions);
     // Also try without domain option
     Cookies.remove('accessToken');
     Cookies.remove('refreshToken');
-    Cookies.remove('user');
     Cookies.remove('superadminAccessToken');
     Cookies.remove('superadminRefreshToken');
     Cookies.remove('superadminUser');

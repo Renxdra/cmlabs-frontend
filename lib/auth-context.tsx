@@ -1,8 +1,8 @@
 'use client';
 
-import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import { createContext, useContext, useState, useEffect, ReactNode, useCallback } from 'react';
 import Cookies from 'js-cookie';
-import { authApi, superadminApi } from '@/lib/api';
+import { authApi, superadminApi, profileApi } from '@/lib/api';
 import { useRouter } from 'next/navigation';
 
 interface User {
@@ -11,6 +11,16 @@ interface User {
   fullName: string;
   status: string;
   avatar?: string;
+  phone?: string;
+  location?: string;
+  bio?: string;
+  skills?: string[];
+  joinedAt?: string;
+  emailDealUpdate?: boolean;
+  emailActivityReminder?: boolean;
+  emailMarketing?: boolean;
+  pushDealUpdate?: boolean;
+  pushActivityReminder?: boolean;
 }
 
 interface Superadmin {
@@ -21,21 +31,26 @@ interface Superadmin {
   phone?: string;
 }
 
+interface TeamRole {
+  id: string;
+  name: string;
+  permissions: Record<string, Record<string, boolean>>;
+}
+
 interface Team {
   id: string;
   name: string;
   slug: string;
   logo?: string;
-  role?: {
-    id: string;
-    name: string;
-    permissions: Record<string, Record<string, boolean>>;
-  };
+  role?: TeamRole;
   isDefault?: boolean;
+  isOwner?: boolean;
 }
 
 interface AuthContextType {
   user: User | null;
+  teams: Team[];
+  currentTeam: Team | null;
   superadmin: Superadmin | null;
   isSuperadmin: boolean;
   isLoading: boolean;
@@ -46,86 +61,83 @@ interface AuthContextType {
   logout: () => void;
   logoutSuperadmin: () => void;
   updateUser: (user: User) => void;
+  setCurrentTeam: (team: Team | null) => void;
+  switchTeam: (teamId: string) => Promise<void>;
+  refreshUserData: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
+  const [teams, setTeams] = useState<Team[]>([]);
+  const [currentTeam, setCurrentTeamState] = useState<Team | null>(null);
   const [superadmin, setSuperadmin] = useState<Superadmin | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const router = useRouter();
 
+  // Fetch user data from API
+  const fetchUserData = useCallback(async () => {
+    try {
+      const response = await profileApi.get();
+      const data = response.data.data;
+      
+      setUser(data);
+      setTeams(data.teams || []);
+      
+      // Set current team from API response or find default
+      const teamToSet = data.currentTeam || data.teams?.[0] || null;
+      setCurrentTeamState(teamToSet);
+      
+      return data;
+    } catch (error) {
+      console.error('Error fetching user data:', error);
+      // If fetch fails, clear auth state
+      setUser(null);
+      setTeams([]);
+      setCurrentTeamState(null);
+      throw error;
+    }
+  }, []);
+
+  // Check auth status on mount
   useEffect(() => {
-    checkAuth();
-    checkSuperadminAuth();
-    const handleFocus = () => {
-      checkAuth();
-      checkSuperadminAuth();
-    };
-    const handleStorage = (e: StorageEvent) => {
-      if (e.key === 'accessToken' || e.key === 'user' || e.key === 'refreshToken') {
-        checkAuth();
+    const initAuth = async () => {
+      const accessToken = Cookies.get('accessToken');
+      const superadminToken = Cookies.get('superadminAccessToken');
+      
+      if (accessToken) {
+        try {
+          await fetchUserData();
+        } catch (error) {
+          // Token invalid, clear it
+          Cookies.remove('accessToken');
+          Cookies.remove('refreshToken');
+        }
       }
-      if (e.key === 'superadminAccessToken' || e.key === 'superadminUser') {
+      
+      if (superadminToken) {
         checkSuperadminAuth();
       }
+      
+      setIsLoading(false);
     };
-    const handleCookieChange = () => {
-      checkAuth();
-      checkSuperadminAuth();
+    
+    initAuth();
+  }, [fetchUserData]);
+
+  // Listen for focus events to refresh data
+  useEffect(() => {
+    const handleFocus = () => {
+      const accessToken = Cookies.get('accessToken');
+      if (accessToken && user) {
+        fetchUserData().catch(console.error);
+      }
     };
 
     window.addEventListener('focus', handleFocus);
-    window.addEventListener('storage', handleStorage);
-    window.addEventListener('cookieChange', handleCookieChange);
-
-    return () => {
-      window.removeEventListener('focus', handleFocus);
-      window.removeEventListener('storage', handleStorage);
-      window.removeEventListener('cookieChange', handleCookieChange);
-    };
-  }, []);
-
-  type CookieOptions = {
-    domain?: string;
-    sameSite: 'lax' | 'strict' | 'none' | undefined;
-    secure: boolean;
-  };
-
-  const getCookieOptions = (): CookieOptions => {
-    // Get current hostname for cookie domain
-    if (typeof window !== 'undefined') {
-      const hostname = window.location.hostname;
-      // Extract main domain (e.g., "arxan.app" from "crm.arxan.app")
-      const parts = hostname.split('.');
-      if (parts.length > 2) {
-        // For subdomains like crm.arxan.app, use .arxan.app
-        return {
-          domain: parts.slice(-2).join('.'),
-          sameSite: 'lax',
-          secure: window.location.protocol === 'https:'
-        };
-      }
-    }
-    return { sameSite: 'lax', secure: true };
-  };
-
-  const checkAuth = () => {
-    const accessToken = Cookies.get('accessToken');
-    const userData = Cookies.get('user');
-    
-    if (accessToken && userData) {
-      try {
-        setUser(JSON.parse(userData));
-      } catch {
-        Cookies.remove('accessToken');
-        Cookies.remove('refreshToken');
-        Cookies.remove('user');
-      }
-    }
-    setIsLoading(false);
-  };
+    return () => window.removeEventListener('focus', handleFocus);
+  }, [fetchUserData, user]);
 
   const checkSuperadminAuth = () => {
     const accessToken = Cookies.get('superadminAccessToken');
@@ -140,7 +152,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         Cookies.remove('superadminUser');
       }
     }
-    setIsLoading(false);
+  };
+
+  type CookieOptions = {
+    domain?: string;
+    sameSite: 'lax' | 'strict' | 'none' | undefined;
+    secure: boolean;
+  };
+
+  const getCookieOptions = (): CookieOptions => {
+    if (typeof window !== 'undefined') {
+      const hostname = window.location.hostname;
+      const parts = hostname.split('.');
+      if (parts.length > 2) {
+        return {
+          domain: parts.slice(-2).join('.'),
+          sameSite: 'lax',
+          secure: window.location.protocol === 'https:'
+        };
+      }
+    }
+    return { sameSite: 'lax', secure: true };
+  };
+
+  const refreshUserData = async () => {
+    await fetchUserData();
   };
 
   const login = async (email: string, password: string) => {
@@ -148,40 +184,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const cookieOptions = getCookieOptions();
     Cookies.remove('accessToken', cookieOptions);
     Cookies.remove('refreshToken', cookieOptions);
-    Cookies.remove('user', cookieOptions);
-    Cookies.remove('teams', cookieOptions);
-    Cookies.remove('currentTeam', cookieOptions);
-    // Also try removing without domain option (for cookies set incorrectly)
+    Cookies.remove('superadminAccessToken', cookieOptions);
+    Cookies.remove('superadminRefreshToken', cookieOptions);
+    Cookies.remove('superadminUser', cookieOptions);
+    // Also try removing without domain option
     Cookies.remove('accessToken');
     Cookies.remove('refreshToken');
-    Cookies.remove('user');
-    Cookies.remove('teams');
-    Cookies.remove('currentTeam');
+    Cookies.remove('superadminAccessToken');
+    Cookies.remove('superadminRefreshToken');
+    Cookies.remove('superadminUser');
     
     const response = await authApi.signIn(email, password);
-    const { user: userData, accessToken, refreshToken, teams, currentTeam } = response.data.data;
+    const { accessToken, refreshToken } = response.data.data;
     
     Cookies.set('accessToken', accessToken, { expires: 1, ...cookieOptions });
     Cookies.set('refreshToken', refreshToken, { expires: 7, ...cookieOptions });
-    Cookies.set('user', JSON.stringify(userData), { expires: 7, ...cookieOptions });
     
-    // Store teams data
-    if (teams && teams.length > 0) {
-      Cookies.set('teams', JSON.stringify(teams), { expires: 7, ...cookieOptions });
-      
-      // If user has only one team, use it directly; otherwise use default/first team
-      const teamToUse = teams.length === 1 ? teams[0] : (currentTeam || teams[0]);
-      if (teamToUse) {
-        Cookies.set('currentTeam', JSON.stringify(teamToUse), { expires: 7, ...cookieOptions });
-      }
-    }
-    
-    setUser(userData);
+    // Fetch user data after login
+    await fetchUserData();
     
     // Trigger team context reload
     window.dispatchEvent(new Event('teamsUpdated'));
     
-    // Redirect to dashboard (superadmin should use loginAsSuperadmin instead)
+    // Redirect to dashboard
     router.push('/dashboard');
   };
 
@@ -190,38 +215,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const cookieOptions = getCookieOptions();
     Cookies.remove('accessToken', cookieOptions);
     Cookies.remove('refreshToken', cookieOptions);
-    Cookies.remove('user', cookieOptions);
-    Cookies.remove('teams', cookieOptions);
-    Cookies.remove('currentTeam', cookieOptions);
-    // Also try removing without domain option (for cookies set incorrectly)
+    Cookies.remove('superadminAccessToken', cookieOptions);
+    Cookies.remove('superadminRefreshToken', cookieOptions);
+    Cookies.remove('superadminUser', cookieOptions);
+    // Also try removing without domain option
     Cookies.remove('accessToken');
     Cookies.remove('refreshToken');
-    Cookies.remove('user');
-    Cookies.remove('teams');
-    Cookies.remove('currentTeam');
+    Cookies.remove('superadminAccessToken');
+    Cookies.remove('superadminRefreshToken');
+    Cookies.remove('superadminUser');
     
     const response = await authApi.signUp(data);
-    const { user: userData, accessToken, refreshToken, teams, currentTeam } = response.data.data;
+    const { accessToken, refreshToken } = response.data.data;
     
     Cookies.set('accessToken', accessToken, { expires: 1, ...cookieOptions });
     Cookies.set('refreshToken', refreshToken, { expires: 7, ...cookieOptions });
-    Cookies.set('user', JSON.stringify(userData), { expires: 7, ...cookieOptions });
     
-    // Store teams data if available
-    if (teams && teams.length > 0) {
-      Cookies.set('teams', JSON.stringify(teams), { expires: 7, ...cookieOptions });
-      const teamToUse = currentTeam || teams[0];
-      if (teamToUse) {
-        Cookies.set('currentTeam', JSON.stringify(teamToUse), { expires: 7, ...cookieOptions });
-      }
-    }
-    
-    setUser(userData);
+    // Fetch user data after registration
+    await fetchUserData();
     
     // Trigger team context reload
     window.dispatchEvent(new Event('teamsUpdated'));
     
-    // Redirect to dashboard (superadmin should use loginAsSuperadmin instead)
+    // Redirect to dashboard
     router.push('/dashboard');
   };
 
@@ -231,39 +247,62 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch (error) {
       console.error('Logout error:', error);
     } finally {
-      // Remove cookies with domain option
+      // Remove cookies
       const cookieOptions = getCookieOptions();
       Cookies.remove('accessToken', cookieOptions);
       Cookies.remove('refreshToken', cookieOptions);
-      Cookies.remove('user', cookieOptions);
-      Cookies.remove('teams', cookieOptions);
-      Cookies.remove('currentTeam', cookieOptions);
-      // Also try removing without domain option (for cookies set incorrectly)
+      // Also try removing without domain option
       Cookies.remove('accessToken');
       Cookies.remove('refreshToken');
-      Cookies.remove('user');
-      Cookies.remove('teams');
-      Cookies.remove('currentTeam');
+      
+      // Clear state
       setUser(null);
+      setTeams([]);
+      setCurrentTeamState(null);
+      
       router.push('/login');
     }
   };
 
   const updateUser = (userData: User) => {
     setUser(userData);
-    const cookieOptions = getCookieOptions();
-    Cookies.set('user', JSON.stringify(userData), { expires: 7, ...cookieOptions });
   };
 
+  const setCurrentTeam = useCallback((team: Team | null) => {
+    setCurrentTeamState(team);
+  }, []);
+
+  const switchTeam = useCallback(async (teamId: string) => {
+    const team = teams.find(t => t.id === teamId);
+    if (team) {
+      setCurrentTeamState(team);
+      
+      // Set this team as default on the server
+      try {
+        const { teamsApi } = await import('@/lib/api');
+        await teamsApi.setDefaultTeam(teamId);
+      } catch (error) {
+        console.error('Error setting default team:', error);
+      }
+
+      // Trigger a page reload to refresh data with new team context
+      window.location.reload();
+    }
+  }, [teams]);
+
   const loginAsSuperadmin = async (email: string, password: string) => {
-    // Clear any existing superadmin cookies first
+    // Clear any existing cookies first
     const cookieOptions = getCookieOptions();
     Cookies.remove('superadminAccessToken', cookieOptions);
     Cookies.remove('superadminRefreshToken', cookieOptions);
     Cookies.remove('superadminUser', cookieOptions);
+    Cookies.remove('accessToken', cookieOptions);
+    Cookies.remove('refreshToken', cookieOptions);
     Cookies.remove('superadminAccessToken');
     Cookies.remove('superadminRefreshToken');
     Cookies.remove('superadminUser');
+    Cookies.remove('accessToken');
+    Cookies.remove('refreshToken');
     
     const response = await superadminApi.signIn(email, password);
     const { user: superadminData, accessToken, refreshToken } = response.data.data;
@@ -301,6 +340,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     <AuthContext.Provider
       value={{
         user,
+        teams,
+        currentTeam,
         superadmin,
         isSuperadmin: !!superadmin,
         isLoading,
@@ -311,6 +352,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         logout,
         logoutSuperadmin,
         updateUser,
+        setCurrentTeam,
+        switchTeam,
+        refreshUserData,
       }}
     >
       {children}

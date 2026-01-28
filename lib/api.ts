@@ -3,26 +3,15 @@ import Cookies from 'js-cookie';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL;
 
-// Helper function to get cookie options
-type CookieOptions = {
-  domain?: string;
-  sameSite: 'lax' | 'strict' | 'none' | undefined;
-  secure: boolean;
+// Store current team ID in memory for API requests
+let currentTeamId: string | null = null;
+
+export const setApiTeamContext = (teamId: string | null) => {
+  currentTeamId = teamId;
 };
 
-const getCookieOptions = (): CookieOptions => {
-  if (typeof window !== 'undefined') {
-    const hostname = window.location.hostname;
-    const parts = hostname.split('.');
-    if (parts.length > 2) {
-      return {
-        domain: parts.slice(-2).join('.'),
-        sameSite: 'lax',
-        secure: window.location.protocol === 'https:'
-      };
-    }
-  }
-  return { sameSite: 'lax', secure: true };
+export const getApiTeamContext = (): string | null => {
+  return currentTeamId;
 };
 
 const api = axios.create({
@@ -50,23 +39,37 @@ api.interceptors.request.use(
       config.headers.Authorization = `Bearer ${token}`;
     }
     
-    // Add team context header
-    const currentTeam = Cookies.get('currentTeam');
-    if (currentTeam) {
-      try {
-        const team = JSON.parse(currentTeam);
-        if (team?.id) {
-          config.headers['X-Team-Id'] = team.id;
-        }
-      } catch (e) {
-        // Ignore parsing errors
-      }
+    // Add team context header from memory
+    if (currentTeamId) {
+      config.headers['X-Team-Id'] = currentTeamId;
     }
     
     return config;
   },
   (error) => Promise.reject(error)
 );
+
+// Helper function to get cookie options
+type CookieOptions = {
+  domain?: string;
+  sameSite: 'lax' | 'strict' | 'none' | undefined;
+  secure: boolean;
+};
+
+const getCookieOptions = (): CookieOptions => {
+  if (typeof window !== 'undefined') {
+    const hostname = window.location.hostname;
+    const parts = hostname.split('.');
+    if (parts.length > 2) {
+      return {
+        domain: parts.slice(-2).join('.'),
+        sameSite: 'lax',
+        secure: window.location.protocol === 'https:'
+      };
+    }
+  }
+  return { sameSite: 'lax', secure: true };
+};
 
 // Response interceptor to handle token refresh
 api.interceptors.response.use(

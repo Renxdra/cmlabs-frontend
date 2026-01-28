@@ -5,13 +5,6 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import Cookies from 'js-cookie';
 import { Loader2 } from 'lucide-react';
 
-interface User {
-  id: string;
-  email: string;
-  fullName: string;
-  status: string;
-}
-
 type CookieOptions = {
   domain?: string;
   sameSite: 'lax' | 'strict' | 'none' | undefined;
@@ -41,7 +34,6 @@ function AuthCallbackContent() {
   useEffect(() => {
     const accessToken = searchParams.get('accessToken');
     const refreshToken = searchParams.get('refreshToken');
-    const isNewUser = searchParams.get('isNewUser') === 'true';
 
     if (!accessToken || !refreshToken) {
       setError('Invalid callback parameters. Please try again.');
@@ -52,51 +44,23 @@ function AuthCallbackContent() {
     const cookieOptions = getCookieOptions();
     Cookies.remove('accessToken', cookieOptions);
     Cookies.remove('refreshToken', cookieOptions);
-    Cookies.remove('user', cookieOptions);
     // Also try without domain option
     Cookies.remove('accessToken');
     Cookies.remove('refreshToken');
-    Cookies.remove('user');
 
     // Set cookies with proper options
     Cookies.set('accessToken', accessToken, { expires: 1, ...cookieOptions });
     Cookies.set('refreshToken', refreshToken, { expires: 7, ...cookieOptions });
     
-    // For new users, we need to get the user data
-    // Since we don't have user data in the callback, we'll fetch it
-    const fetchUserData = async () => {
-      try {
-        const API_URL = process.env.NEXT_PUBLIC_API_URL;
-        const response = await fetch(`${API_URL}/auth/me`, {
-          headers: {
-            Authorization: `Bearer ${accessToken}`,
-          },
-        });
-
-        if (!response.ok) {
-          throw new Error('Failed to fetch user data');
-        }
-
-        const data = await response.json();
-        const userData = data.data;
-
-        Cookies.set('user', JSON.stringify(userData), { expires: 7, ...cookieOptions });
-
-        // Trigger custom cookie change event to notify AuthContext
-        window.dispatchEvent(new Event('cookieChange'));
-        
-        // Force a small delay to ensure cookies are properly set and context updated
-        await new Promise(resolve => setTimeout(resolve, 200));
-
-        // Redirect to dashboard (superadmin should use separate login)
-        router.push('/dashboard');
-      } catch (err) {
-        console.error('Error fetching user data:', err);
-        setError('Failed to complete authentication. Please try again.');
-      }
-    };
-
-    fetchUserData();
+    // Trigger custom cookie change event to notify AuthContext
+    window.dispatchEvent(new Event('cookieChange'));
+    
+    // Force a small delay to ensure cookies are properly set and context updated
+    // AuthContext will handle fetching user data from /auth/me
+    setTimeout(() => {
+      // Redirect to dashboard
+      router.push('/dashboard');
+    }, 300);
   }, [router, searchParams]);
 
   if (error) {

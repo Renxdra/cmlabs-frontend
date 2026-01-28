@@ -689,14 +689,64 @@ export const superadminApi = {
   
   getDashboardStats: () => api.get('/superadmin/dashboard/stats'),
   
+  // Users
   getUsers: (params?: { page?: number; limit?: number; search?: string; status?: string }) =>
     api.get('/superadmin/users', { params }),
   
+  getUserById: (id: string) => api.get(`/superadmin/users/${id}`),
+  
+  updateUserStatus: (id: string, status: string) =>
+    api.put(`/superadmin/users/${id}/status`, { status }),
+  
+  suspendUser: (id: string, data?: { reason?: string; duration?: number }) =>
+    api.post(`/superadmin/users/${id}/suspend`, data),
+  
+  deleteUser: (id: string) => api.delete(`/superadmin/users/${id}`),
+  
+  // Teams
   getTeams: (params?: { page?: number; limit?: number; search?: string }) =>
     api.get('/superadmin/teams', { params }),
   
+  getTeamById: (id: string) => api.get(`/superadmin/teams/${id}`),
+  
+  archiveTeam: (id: string) => api.post(`/superadmin/teams/${id}/archive`),
+  
+  // Plans
   getPlans: () => api.get('/superadmin/plans'),
   
+  createPlan: (data: {
+    name: string;
+    displayName: string;
+    description?: string;
+    maxUsers?: number;
+    maxTeams?: number;
+    maxLeads?: number;
+    priceMonthly?: number;
+    priceYearly?: number;
+    features?: string[];
+    sortOrder?: number;
+    isActive?: boolean;
+    xenditProductId?: string;
+  }) => api.post('/superadmin/plans', data),
+  
+  updatePlan: (id: string, data: Partial<{
+    name: string;
+    displayName: string;
+    description: string;
+    maxUsers: number;
+    maxTeams: number;
+    maxLeads: number;
+    priceMonthly: number;
+    priceYearly: number;
+    features: string[];
+    sortOrder: number;
+    isActive: boolean;
+    xenditProductId: string;
+  }>) => api.put(`/superadmin/plans/${id}`, data),
+  
+  deletePlan: (id: string) => api.delete(`/superadmin/plans/${id}`),
+  
+  // Billing
   getBillingOverview: (params?: { startDate?: string; endDate?: string }) =>
     api.get('/superadmin/billing', { params }),
 };

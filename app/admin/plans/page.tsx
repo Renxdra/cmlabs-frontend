@@ -1,8 +1,10 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { superadminApi } from '@/lib/api';
-import { Plus, MoreVertical, Check } from 'lucide-react';
+import { Plus, MoreVertical, Check, AlertTriangle, Edit, Trash2 } from 'lucide-react';
+import ConfirmModal from '@/components/ConfirmModal';
 
 interface Plan {
   id: string;
@@ -16,11 +18,21 @@ interface Plan {
   features: string[] | null;
   isActive: boolean;
   sortOrder: number;
+  _count?: {
+    subscriptions: number;
+  };
 }
 
 export default function AdminPlansPage() {
+  const router = useRouter();
   const [plans, setPlans] = useState<Plan[]>([]);
   const [loading, setLoading] = useState(true);
+
+  // Modal states
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [selectedPlan, setSelectedPlan] = useState<Plan | null>(null);
+  const [deleteLoading, setDeleteLoading] = useState(false);
+  const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
 
   useEffect(() => {
     fetchPlans();
@@ -45,6 +57,32 @@ export default function AdminPlansPage() {
     }).format(amount);
   };
 
+  const handleDeletePlan = async () => {
+    if (!selectedPlan) return;
+
+    setDeleteLoading(true);
+    try {
+      await superadminApi.deletePlan(selectedPlan.id);
+      setShowDeleteModal(false);
+      setSelectedPlan(null);
+      fetchPlans();
+    } catch (error: unknown) {
+      console.error('Failed to delete plan:', error);
+      const err = error as { response?: { data?: { message?: string } } };
+      if (err.response?.data?.message) {
+        alert(err.response.data.message);
+      }
+    } finally {
+      setDeleteLoading(false);
+    }
+  };
+
+  const openDeleteModal = (plan: Plan) => {
+    setSelectedPlan(plan);
+    setShowDeleteModal(true);
+    setActiveDropdown(null);
+  };
+
   return (
     <div>
       <div className="mb-6 flex items-center justify-between">
@@ -52,7 +90,10 @@ export default function AdminPlansPage() {
           <h1 className="text-2xl font-bold text-gray-800">Subscription Plans</h1>
           <p className="text-gray-500">Manage subscription plans</p>
         </div>
-        <button className="flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary/90">
+        <button
+          onClick={() => router.push('/admin/plans/new')}
+          className="flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary/90"
+        >
           <Plus className="w-4 h-4" />
           Add Plan
         </button>
@@ -66,21 +107,44 @@ export default function AdminPlansPage() {
           <p className="text-gray-500">No plans found</p>
         ) : (
           plans.map((plan) => (
-            <div key={plan.id} className="bg-white rounded-lg border border-gray-200 p-6">
+            <div key={plan.id} className="bg-white rounded-lg border border-gray-200 p-6 relative">
               <div className="flex items-start justify-between mb-4">
                 <div>
                   <h3 className="text-lg font-bold text-gray-800">{plan.displayName}</h3>
                   <p className="text-sm text-gray-500">{plan.name}</p>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 relative">
                   {!plan.isActive && (
                     <span className="px-2 py-1 bg-gray-100 text-gray-600 text-xs font-medium rounded-full">
                       Inactive
                     </span>
                   )}
-                  <button className="p-2 hover:bg-gray-100 rounded-lg">
+                  <button
+                    onClick={() => setActiveDropdown(activeDropdown === plan.id ? null : plan.id)}
+                    className="p-2 hover:bg-gray-100 rounded-lg"
+                  >
                     <MoreVertical className="w-4 h-4 text-gray-400" />
                   </button>
+
+                  {activeDropdown === plan.id && (
+                    <div className="absolute right-0 top-full mt-1 w-48 bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-50">
+                      <button
+                        onClick={() => router.push(`/admin/plans/${plan.id}`)}
+                        className="w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"
+                      >
+                        <Edit className="w-4 h-4" />
+                        Edit Plan
+                      </button>
+                      <hr className="my-1" />
+                      <button
+                        onClick={() => openDeleteModal(plan)}
+                        className="w-full px-4 py-2 text-left text-sm text-red-600 hover:bg-red-50 flex items-center gap-2"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                        Delete Plan
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -130,10 +194,31 @@ export default function AdminPlansPage() {
                   </ul>
                 </div>
               )}
+
+              {/* Subscription count */}
+              {plan._count && plan._count.subscriptions > 0 && (
+                <div className="mt-4 pt-4 border-t border-gray-100">
+                  <p className="text-sm text-gray-500">
+                    {plan._count.subscriptions} active subscription{plan._count.subscriptions !== 1 ? 's' : ''}
+                  </p>
+                </div>
+              )}
             </div>
           ))
         )}
       </div>
+
+      {/* Delete Plan Modal */}
+      <ConfirmModal
+        isOpen={showDeleteModal}
+        onCancel={() => setShowDeleteModal(false)}
+        onConfirm={handleDeletePlan}
+        title="Delete Plan"
+        message={`Are you sure you want to delete "${selectedPlan?.displayName}"? This action cannot be undone.`}
+        confirmText="Delete Plan"
+        variant="danger"
+        isLoading={deleteLoading}
+      />
     </div>
   );
 }

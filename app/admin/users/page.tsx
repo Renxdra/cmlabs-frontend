@@ -1,8 +1,10 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { superadminApi } from '@/lib/api';
-import { Search, MoreVertical, Users, CheckCircle } from 'lucide-react';
+import { Search, MoreVertical, Users, CheckCircle, AlertTriangle, Eye, Ban, Trash2 } from 'lucide-react';
+import ConfirmModal from '@/components/ConfirmModal';
 
 interface User {
   id: string;
@@ -17,13 +19,30 @@ interface User {
   };
 }
 
+const STATUS_OPTIONS = [
+  { value: 'ACTIVE', label: 'Active', color: 'bg-green-100 text-green-700' },
+  { value: 'INACTIVE', label: 'Inactive', color: 'bg-gray-100 text-gray-700' },
+  { value: 'ONBOARDING', label: 'Onboarding', color: 'bg-blue-100 text-blue-700' },
+  { value: 'ON_LEAVE', label: 'On Leave', color: 'bg-yellow-100 text-yellow-700' },
+];
+
 export default function AdminUsersPage() {
+  const router = useRouter();
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [totalUsers, setTotalUsers] = useState(0);
+
+  // Modal states
+  const [showStatusModal, setShowStatusModal] = useState(false);
+  const [showSuspendModal, setShowSuspendModal] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [selectedUser, setSelectedUser] = useState<User | null>(null);
+  const [newStatus, setNewStatus] = useState('');
+  const [actionLoading, setActionLoading] = useState(false);
+  const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
 
   useEffect(() => {
     fetchUsers();
@@ -58,13 +77,76 @@ export default function AdminUsersPage() {
   };
 
   const getStatusBadge = (status: string) => {
-    const styles: Record<string, string> = {
-      ACTIVE: 'bg-green-100 text-green-700',
-      INACTIVE: 'bg-gray-100 text-gray-700',
-      ONBOARDING: 'bg-blue-100 text-blue-700',
-      ON_LEAVE: 'bg-yellow-100 text-yellow-700',
-    };
-    return styles[status] || 'bg-gray-100 text-gray-700';
+    const option = STATUS_OPTIONS.find(o => o.value === status);
+    return option?.color || 'bg-gray-100 text-gray-700';
+  };
+
+  const handleStatusChange = async () => {
+    if (!selectedUser || !newStatus) return;
+
+    setActionLoading(true);
+    try {
+      await superadminApi.updateUserStatus(selectedUser.id, newStatus);
+      setShowStatusModal(false);
+      setSelectedUser(null);
+      setNewStatus('');
+      fetchUsers();
+    } catch (error) {
+      console.error('Failed to update user status:', error);
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleSuspendUser = async () => {
+    if (!selectedUser) return;
+
+    setActionLoading(true);
+    try {
+      await superadminApi.suspendUser(selectedUser.id);
+      setShowSuspendModal(false);
+      setSelectedUser(null);
+      fetchUsers();
+    } catch (error) {
+      console.error('Failed to suspend user:', error);
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleDeleteUser = async () => {
+    if (!selectedUser) return;
+
+    setActionLoading(true);
+    try {
+      await superadminApi.deleteUser(selectedUser.id);
+      setShowDeleteModal(false);
+      setSelectedUser(null);
+      fetchUsers();
+    } catch (error) {
+      console.error('Failed to delete user:', error);
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const openStatusModal = (user: User) => {
+    setSelectedUser(user);
+    setNewStatus(user.status);
+    setShowStatusModal(true);
+    setActiveDropdown(null);
+  };
+
+  const openSuspendModal = (user: User) => {
+    setSelectedUser(user);
+    setShowSuspendModal(true);
+    setActiveDropdown(null);
+  };
+
+  const openDeleteModal = (user: User) => {
+    setSelectedUser(user);
+    setShowDeleteModal(true);
+    setActiveDropdown(null);
   };
 
   return (
@@ -130,7 +212,7 @@ export default function AdminUsersPage() {
       </div>
 
       {/* Users Table */}
-      <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden">
+      <div className="bg-white rounded-2xl border border-gray-200">
         <table className="w-full">
           <thead className="bg-gray-50 border-b border-gray-200">
             <tr>
@@ -158,7 +240,10 @@ export default function AdminUsersPage() {
               users.map((user) => (
                 <tr key={user.id} className="hover:bg-gray-50">
                   <td className="px-4 py-3">
-                    <div className="flex items-center gap-3">
+                    <button
+                      onClick={() => router.push(`/admin/users/${user.id}`)}
+                      className="flex items-center gap-3 hover:opacity-75"
+                    >
                       <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center">
                         <span className="text-primary font-medium">
                           {user.fullName.charAt(0).toUpperCase()}
@@ -168,7 +253,7 @@ export default function AdminUsersPage() {
                         <p className="font-medium text-gray-800">{user.fullName}</p>
                         <p className="text-sm text-gray-500">{user.email}</p>
                       </div>
-                    </div>
+                    </button>
                   </td>
                   <td className="px-4 py-3">
                     <span className={`px-2 py-1 text-xs font-medium rounded-full ${getStatusBadge(user.status)}`}>
@@ -182,9 +267,48 @@ export default function AdminUsersPage() {
                     {formatDate(user.joinedAt)}
                   </td>
                   <td className="px-4 py-3 text-right">
-                    <button className="p-2 hover:bg-gray-100 rounded-lg">
-                      <MoreVertical className="w-4 h-4 text-gray-400" />
-                    </button>
+                    <div className="relative inline-block">
+                      <button
+                        onClick={() => setActiveDropdown(activeDropdown === user.id ? null : user.id)}
+                        className="p-2 hover:bg-gray-100 rounded-lg"
+                      >
+                        <MoreVertical className="w-4 h-4 text-gray-400" />
+                      </button>
+
+                      {activeDropdown === user.id && (
+                        <div className="absolute right-0 top-full mt-1 w-48 bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-50">
+                          <button
+                            onClick={() => router.push(`/admin/users/${user.id}`)}
+                            className="w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"
+                          >
+                            <Eye className="w-4 h-4" />
+                            View Details
+                          </button>
+                          <button
+                            onClick={() => openStatusModal(user)}
+                            className="w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"
+                          >
+                            <CheckCircle className="w-4 h-4" />
+                            Change Status
+                          </button>
+                          <button
+                            onClick={() => openSuspendModal(user)}
+                            className="w-full px-4 py-2 text-left text-sm text-yellow-700 hover:bg-yellow-50 flex items-center gap-2"
+                          >
+                            <Ban className="w-4 h-4" />
+                            Suspend User
+                          </button>
+                          <hr className="my-1" />
+                          <button
+                            onClick={() => openDeleteModal(user)}
+                            className="w-full px-4 py-2 text-left text-sm text-red-600 hover:bg-red-50 flex items-center gap-2"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                            Delete User
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))
@@ -217,6 +341,41 @@ export default function AdminUsersPage() {
           </div>
         )}
       </div>
+
+      {/* Status Change Modal */}
+      <ConfirmModal
+        isOpen={showStatusModal}
+        onCancel={() => setShowStatusModal(false)}
+        onConfirm={handleStatusChange}
+        title="Change User Status"
+        message={`Change status for ${selectedUser?.fullName} to ${newStatus}?`}
+        confirmText="Update Status"
+        isLoading={actionLoading}
+      />
+
+      {/* Suspend User Modal */}
+      <ConfirmModal
+        isOpen={showSuspendModal}
+        onCancel={() => setShowSuspendModal(false)}
+        onConfirm={handleSuspendUser}
+        title="Suspend User"
+        message={`Are you sure you want to suspend ${selectedUser?.fullName}? They will not be able to access the system.`}
+        confirmText="Suspend User"
+        variant="warning"
+        isLoading={actionLoading}
+      />
+
+      {/* Delete User Modal */}
+      <ConfirmModal
+        isOpen={showDeleteModal}
+        onCancel={() => setShowDeleteModal(false)}
+        onConfirm={handleDeleteUser}
+        title="Delete User"
+        message={`Are you sure you want to delete ${selectedUser?.fullName}? This action cannot be undone and all their data will be permanently removed.`}
+        confirmText="Delete User"
+        variant="danger"
+        isLoading={actionLoading}
+      />
     </div>
   );
 }

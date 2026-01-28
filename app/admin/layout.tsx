@@ -30,7 +30,7 @@ export default function AdminLayout({
 }) {
   const router = useRouter();
   const pathname = usePathname();
-  const { superadmin, isSuperadmin } = useAuth();
+  const { superadmin, isSuperadmin, logoutSuperadmin } = useAuth();
   const [user, setUser] = useState<SuperadminUser | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -137,13 +137,13 @@ export default function AdminLayout({
               <p className="text-xs text-gray-500 truncate">{user?.email}</p>
             </div>
           </div>
-          <Link
-            href="/dashboard"
-            className="mt-4 flex items-center justify-center gap-2 px-3 py-2 text-sm text-gray-600 hover:text-gray-900 border border-gray-200 rounded-lg hover:bg-gray-50"
+          <button
+            onClick={logoutSuperadmin}
+            className="mt-4 w-full flex items-center justify-center gap-2 px-3 py-2 text-sm text-red-600 hover:text-red-700 border border-red-200 rounded-lg hover:bg-red-50"
           >
             <LogOut className="w-4 h-4" />
-            Back to Dashboard
-          </Link>
+            Logout
+          </button>
         </div>
       </aside>
 

@@ -612,66 +612,6 @@ export interface BillingHistoryItem {
   createdAt: string;
 }
 
-// Admin API
-export const adminApi = {
-  // Dashboard
-  getDashboardStats: () => api.get('/admin/dashboard/stats'),
-  
-  // Users
-  getUsers: (params?: { page?: number; limit?: number; search?: string; status?: string }) =>
-    api.get('/admin/users', { params }),
-  
-  getUserById: (id: string) => api.get(`/admin/users/${id}`),
-  
-  updateUser: (id: string, data: { status?: string }) =>
-    api.put(`/admin/users/${id}`, data),
-  
-  deleteUser: (id: string) => api.delete(`/admin/users/${id}`),
-  
-  setUserSubscription: (userId: string, data: { planId: string; status?: string }) =>
-    api.post(`/admin/users/${userId}/subscription`, data),
-  
-  // Teams
-  getTeams: (params?: { page?: number; limit?: number; search?: string }) =>
-    api.get('/admin/teams', { params }),
-  
-  deleteTeam: (id: string) => api.delete(`/admin/teams/${id}`),
-  
-  // Plans
-  getPlans: () => api.get('/admin/plans'),
-  
-  createPlan: (data: {
-    name: string;
-    displayName: string;
-    description?: string;
-    maxUsers?: number;
-    maxTeams?: number;
-    maxLeads?: number;
-    priceMonthly?: number;
-    features?: string[];
-    isActive?: boolean;
-  }) => api.post('/admin/plans', data),
-  
-  updatePlan: (id: string, data: Partial<{
-    name: string;
-    displayName: string;
-    description: string;
-    maxUsers: number;
-    maxTeams: number;
-    maxLeads: number;
-    priceMonthly: number;
-    features: string[];
-    isActive: boolean;
-    sortOrder: number;
-  }>) => api.put(`/admin/plans/${id}`, data),
-  
-  deletePlan: (id: string) => api.delete(`/admin/plans/${id}`),
-  
-  // Billing
-  getBillingOverview: (params?: { startDate?: string; endDate?: string }) =>
-    api.get('/admin/billing', { params }),
-};
-
 // Superadmin API
 export const superadminApi = {
   signIn: (email: string, password: string) =>

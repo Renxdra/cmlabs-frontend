@@ -103,14 +103,14 @@ export default function SubscriptionPage() {
       setProcessing(plan.id);
       setError(null);
 
+      const isDowngrade = currentPlan && plan.priceMonthly < currentPlan.priceMonthly;
+
       const response = await subscriptionApi.createCheckout(plan.id);
       const data = response.data.data;
 
-      if (data.type === 'free') {
-        // Free plan - refresh subscription
+      if (data.type === 'free' || isDowngrade) {
         await fetchData();
       } else if (data.invoiceUrl) {
-        // Paid plan - redirect to Xendit checkout
         window.location.href = data.invoiceUrl;
       }
     } catch (err: any) {
@@ -307,33 +307,16 @@ export default function SubscriptionPage() {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         {plans.map((plan) => {
           const isCurrentPlan = currentPlanId === plan.id;
-          const isPro = plan.name === 'pro';
-          const isBusiness = plan.name === 'business';
 
           return (
             <Card
               key={plan.id}
-              variant={isPro ? 'elevated' : 'bordered'}
+              variant={isCurrentPlan ? 'elevated' : 'bordered'}
               padding="lg"
               className={`relative ${
-                isPro ? 'border-primary/30 shadow-lg shadow-primary/5' : ''
+                isCurrentPlan ? 'border-primary/30 shadow-lg shadow-primary/5' : ''
               }`}
             >
-              {/* Popular Badge */}
-              {isPro && (
-                <div className="absolute -top-3 left-1/2 -translate-x-1/2">
-                  <Badge variant="primary">Most Popular</Badge>
-                </div>
-              )}
-
-              {/* Business Badge */}
-              {isBusiness && (
-                <div className="absolute -top-3 left-1/2 -translate-x-1/2">
-                  <Badge className="bg-gradient-to-r from-purple-600 to-indigo-600 text-white">
-                    Best Value
-                  </Badge>
-                </div>
-              )}
 
               {/* Plan Header */}
               <div className="text-center mb-6">
@@ -384,7 +367,7 @@ export default function SubscriptionPage() {
 
               {/* Action Button */}
               <Button
-                variant={isCurrentPlan ? 'secondary' : isPro ? 'primary' : 'outline'}
+                variant={isCurrentPlan ? 'secondary' : 'outline'}
                 className="w-full"
                 isLoading={processing === plan.id}
                 disabled={isCurrentPlan}
@@ -393,8 +376,14 @@ export default function SubscriptionPage() {
               >
                 {isCurrentPlan
                   ? 'Current Plan'
-                  : plan.priceMonthly === 0
-                  ? 'Downgrade to Free'
+                  : !currentPlan
+                  ? plan.priceMonthly === 0
+                    ? 'Get Started Free'
+                    : 'Subscribe'
+                  : plan.priceMonthly < currentPlan.priceMonthly
+                  ? 'Downgrade'
+                  : plan.priceMonthly === currentPlan.priceMonthly
+                  ? 'Switch'
                   : 'Upgrade'}
               </Button>
             </Card>

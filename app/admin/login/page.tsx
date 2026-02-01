@@ -138,14 +138,6 @@ function AdminLoginForm() {
             </button>
           </form>
 
-          <div className="mt-8 p-4 bg-purple-50 rounded-xl">
-            <p className="text-xs font-semibold text-purple-700 mb-2">Superadmin Credentials:</p>
-            <div className="text-xs text-purple-600 space-y-1">
-              <p><span className="font-medium">Email:</span> superadmin@cmlabs.co</p>
-              <p><span className="font-medium">Password:</span> Superadmin123!</p>
-            </div>
-          </div>
-
           <div className="mt-6 text-center">
             <Link href="/login" className="text-sm text-purple-600 hover:underline">
               ← Back to regular login

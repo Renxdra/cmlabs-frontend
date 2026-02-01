@@ -226,15 +226,6 @@ function LoginForm() {
               Sign up
             </Link>
           </p>
-
-          {/* Demo credentials */}
-          <div className="mt-8 p-4 bg-gray-50 rounded-xl">
-            <p className="text-xs font-semibold text-gray-500 mb-2">Demo Credentials:</p>
-            <div className="text-xs text-gray-600 space-y-1">
-              <p><span className="font-medium">Admin:</span> admin@cmlabs.co / Admin123!</p>
-              <p><span className="font-medium">Sales:</span> sales1@cmlabs.co / Sales123!</p>
-            </div>
-          </div>
         </div>
       </div>
 

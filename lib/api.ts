@@ -126,7 +126,7 @@ export const authApi = {
   logout: () => api.post('/auth/logout'),
 
   // Google OAuth
-  getGoogleAuthUrl: (type: 'login' | 'link' = 'login') =>
+  getGoogleAuthUrl: (type: 'login' | 'register' | 'link' = 'login') =>
     api.get('/google/auth-url', { params: { type } }),
 };
 

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { superadminApi } from '@/lib/api';
-import { DollarSign, TrendingUp, Calendar, Check, Clock } from 'lucide-react';
+import { DollarSign, TrendingUp, Calendar, Check, Clock, Loader2, XCircle, AlertCircle, RefreshCw } from 'lucide-react';
 
 interface BillingOverview {
   totalRevenue: number;
@@ -11,6 +11,9 @@ interface BillingOverview {
   totalPayments: number;
   pendingPayments: number;
   paidPayments: number;
+  processingPayments: number;
+  failedPayments: number;
+  expiredPayments: number;
   revenueGrowth: number;
   recentPayments: Array<{
     id: string;
@@ -18,6 +21,7 @@ interface BillingOverview {
     status: string;
     invoiceNumber: string;
     paidAt: string;
+    createdAt: string;
     user: {
       fullName: string;
       email: string;
@@ -28,21 +32,69 @@ interface BillingOverview {
   }>;
 }
 
+type PaymentStatus = 'ALL' | 'PAID' | 'PENDING' | 'PROCESSING' | 'FAILED' | 'EXPIRED';
+
+const statusOptions: { value: PaymentStatus; label: string; color: string }[] = [
+  { value: 'ALL', label: 'All Status', color: 'bg-gray-100 text-gray-700' },
+  { value: 'PAID', label: 'Paid', color: 'bg-green-100 text-green-700' },
+  { value: 'PENDING', label: 'Pending', color: 'bg-yellow-100 text-yellow-700' },
+  { value: 'PROCESSING', label: 'Processing', color: 'bg-blue-100 text-blue-700' },
+  { value: 'FAILED', label: 'Failed', color: 'bg-red-100 text-red-700' },
+  { value: 'EXPIRED', label: 'Expired', color: 'bg-gray-100 text-gray-700' },
+];
+
+const getStatusColor = (status: string) => {
+  switch (status) {
+    case 'PAID':
+      return 'bg-green-100 text-green-700';
+    case 'PENDING':
+      return 'bg-yellow-100 text-yellow-700';
+    case 'PROCESSING':
+      return 'bg-blue-100 text-blue-700';
+    case 'FAILED':
+      return 'bg-red-100 text-red-700';
+    case 'EXPIRED':
+      return 'bg-gray-100 text-gray-700';
+    default:
+      return 'bg-gray-100 text-gray-700';
+  }
+};
+
+const getStatusIcon = (status: string) => {
+  switch (status) {
+    case 'PAID':
+      return <Check className="w-5 h-5 text-green-600" />;
+    case 'PENDING':
+      return <Clock className="w-5 h-5 text-yellow-600" />;
+    case 'PROCESSING':
+      return <Loader2 className="w-5 h-5 text-blue-600" />;
+    case 'FAILED':
+      return <XCircle className="w-5 h-5 text-red-600" />;
+    case 'EXPIRED':
+      return <AlertCircle className="w-5 h-5 text-gray-600" />;
+    default:
+      return null;
+  }
+};
+
 export default function AdminRevenuePage() {
   const [data, setData] = useState<BillingOverview | null>(null);
   const [loading, setLoading] = useState(true);
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
+  const [statusFilter, setStatusFilter] = useState<PaymentStatus>('ALL');
 
   useEffect(() => {
     fetchRevenue();
-  }, []);
+  }, [statusFilter]);
 
   const fetchRevenue = async () => {
     try {
+      setLoading(true);
       const response = await superadminApi.getBillingOverview({
         startDate: startDate || undefined,
         endDate: endDate || undefined,
+        status: statusFilter === 'ALL' ? undefined : statusFilter,
       });
       setData(response.data.data);
     } catch (error) {
@@ -50,6 +102,16 @@ export default function AdminRevenuePage() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleApplyFilter = () => {
+    fetchRevenue();
+  };
+
+  const handleClearFilter = () => {
+    setStartDate('');
+    setEndDate('');
+    setStatusFilter('ALL');
   };
 
   const formatCurrency = (amount: number) => {
@@ -61,6 +123,7 @@ export default function AdminRevenuePage() {
   };
 
   const formatDate = (dateString: string) => {
+    if (!dateString) return '-';
     return new Date(dateString).toLocaleDateString('id-ID', {
       year: 'numeric',
       month: 'short',
@@ -75,8 +138,9 @@ export default function AdminRevenuePage() {
         <p className="text-gray-500">Track revenue and billing analytics</p>
       </div>
 
-      {/* Date Filter */}
-      <div className="flex gap-4 mb-6">
+      {/* Filters */}
+      <div className="flex flex-wrap gap-4 mb-6">
+        {/* Date Filter */}
         <div className="flex items-center gap-2">
           <Calendar className="w-5 h-5 text-gray-400" />
           <input
@@ -93,12 +157,38 @@ export default function AdminRevenuePage() {
             className="px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary/30"
           />
         </div>
+
+        {/* Status Filter */}
+        <div className="flex items-center gap-2">
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value as PaymentStatus)}
+            className="px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary/30 bg-white"
+          >
+            {statusOptions.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </div>
+
         <button
-          onClick={fetchRevenue}
+          onClick={handleApplyFilter}
           className="px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary/90"
         >
           Apply Filter
         </button>
+
+        {(startDate || endDate || statusFilter !== 'ALL') && (
+          <button
+            onClick={handleClearFilter}
+            className="px-4 py-2 border border-gray-200 text-gray-600 rounded-lg hover:bg-gray-50 flex items-center gap-2"
+          >
+            <RefreshCw className="w-4 h-4" />
+            Clear
+          </button>
+        )}
       </div>
 
       {/* Stats Grid */}
@@ -161,10 +251,54 @@ export default function AdminRevenuePage() {
         </div>
       </div>
 
-      {/* Recent Payments */}
+      {/* Additional Stats Grid */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+        <div className="bg-white rounded-lg border border-gray-200 p-5">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm text-gray-500">Processing</p>
+              <p className="text-2xl font-bold text-blue-600">{data?.processingPayments || 0}</p>
+            </div>
+            <div className="w-12 h-12 bg-blue-100 rounded-full flex items-center justify-center">
+              <Loader2 className="w-6 h-6 text-blue-600" />
+            </div>
+          </div>
+        </div>
+
+        <div className="bg-white rounded-lg border border-gray-200 p-5">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm text-gray-500">Failed</p>
+              <p className="text-2xl font-bold text-red-600">{data?.failedPayments || 0}</p>
+            </div>
+            <div className="w-12 h-12 bg-red-100 rounded-full flex items-center justify-center">
+              <XCircle className="w-6 h-6 text-red-600" />
+            </div>
+          </div>
+        </div>
+
+        <div className="bg-white rounded-lg border border-gray-200 p-5">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm text-gray-500">Expired</p>
+              <p className="text-2xl font-bold text-gray-600">{data?.expiredPayments || 0}</p>
+            </div>
+            <div className="w-12 h-12 bg-gray-100 rounded-full flex items-center justify-center">
+              <AlertCircle className="w-6 h-6 text-gray-600" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Payments Table */}
       <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
-        <div className="px-5 py-4 border-b border-gray-200">
-          <h2 className="text-lg font-semibold text-gray-800">Recent Payments</h2>
+        <div className="px-5 py-4 border-b border-gray-200 flex items-center justify-between">
+          <h2 className="text-lg font-semibold text-gray-800">
+            {statusFilter === 'ALL' ? 'All Payments' : `${statusFilter} Payments`}
+          </h2>
+          <span className="text-sm text-gray-500">
+            {data?.recentPayments?.length || 0} records
+          </span>
         </div>
         <table className="w-full">
           <thead className="bg-gray-50 border-b border-gray-200">
@@ -181,13 +315,16 @@ export default function AdminRevenuePage() {
             {loading ? (
               <tr>
                 <td colSpan={6} className="px-5 py-8 text-center text-gray-500">
-                  Loading...
+                  <div className="flex items-center justify-center gap-2">
+                    <Loader2 className="w-5 h-5 animate-spin" />
+                    Loading...
+                  </div>
                 </td>
               </tr>
             ) : !data?.recentPayments || data.recentPayments.length === 0 ? (
               <tr>
                 <td colSpan={6} className="px-5 py-8 text-center text-gray-500">
-                  No recent payments
+                  No payments found
                 </td>
               </tr>
             ) : (
@@ -207,18 +344,12 @@ export default function AdminRevenuePage() {
                     {formatCurrency(payment.amount)}
                   </td>
                   <td className="px-5 py-3">
-                    <span className={`px-2 py-1 text-xs font-medium rounded-full ${
-                      payment.status === 'PAID' 
-                        ? 'bg-green-100 text-green-700'
-                        : payment.status === 'PENDING'
-                        ? 'bg-yellow-100 text-yellow-700'
-                        : 'bg-gray-100 text-gray-700'
-                    }`}>
+                    <span className={`px-2 py-1 text-xs font-medium rounded-full ${getStatusColor(payment.status)}`}>
                       {payment.status}
                     </span>
                   </td>
                   <td className="px-5 py-3 text-sm text-gray-600">
-                    {formatDate(payment.paidAt)}
+                    {payment.status === 'PAID' ? formatDate(payment.paidAt) : formatDate(payment.createdAt)}
                   </td>
                 </tr>
               ))

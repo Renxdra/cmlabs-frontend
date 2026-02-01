@@ -690,6 +690,6 @@ export const superadminApi = {
   deletePlan: (id: string) => api.delete(`/superadmin/plans/${id}`),
   
   // Billing
-  getBillingOverview: (params?: { startDate?: string; endDate?: string }) =>
+  getBillingOverview: (params?: { startDate?: string; endDate?: string; status?: string }) =>
     api.get('/superadmin/billing', { params }),
 };

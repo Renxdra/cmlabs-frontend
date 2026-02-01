@@ -304,7 +304,7 @@ export default function SubscriptionPage() {
       )}
 
       {/* Plans Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
         {plans.map((plan) => {
           const isCurrentPlan = currentPlanId === plan.id;
 
@@ -313,7 +313,7 @@ export default function SubscriptionPage() {
               key={plan.id}
               variant={isCurrentPlan ? 'elevated' : 'bordered'}
               padding="lg"
-              className={`relative ${
+              className={`relative flex flex-col ${
                 isCurrentPlan ? 'border-primary/30 shadow-lg shadow-primary/5' : ''
               }`}
             >
@@ -333,7 +333,7 @@ export default function SubscriptionPage() {
               </div>
 
               {/* Features */}
-              <ul className="space-y-3 mb-6">
+              <ul className="space-y-3 mb-6 flex-grow">
                 <li className="flex items-center gap-3 text-sm">
                   <Users className="w-4 h-4 text-primary" />
                   <span>
@@ -368,7 +368,7 @@ export default function SubscriptionPage() {
               {/* Action Button */}
               <Button
                 variant={isCurrentPlan ? 'secondary' : 'outline'}
-                className="w-full"
+                className="w-full mt-auto"
                 isLoading={processing === plan.id}
                 disabled={isCurrentPlan}
                 onClick={() => handleUpgrade(plan)}

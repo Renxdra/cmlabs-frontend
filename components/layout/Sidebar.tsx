@@ -24,6 +24,7 @@ import {
   Plus,
   Building2,
   Crown,
+  Receipt,
 } from 'lucide-react';
 
 const navigation = [
@@ -32,6 +33,7 @@ const navigation = [
   { name: 'Team', href: '/team', icon: Users },
   { name: 'Invoices', href: '/invoices', icon: FileText, permission: { resource: 'invoices', action: 'read' } },
   { name: 'Subscription', href: '/subscription', icon: Crown },
+  { name: 'Billing History', href: '/billing', icon: Receipt },
   { name: 'Notifications', href: '/notifications', icon: Bell, showBadge: true },
 ];
 

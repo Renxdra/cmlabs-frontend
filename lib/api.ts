@@ -3,6 +3,52 @@ import Cookies from 'js-cookie';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL;
 
+// Store current team ID in memory for API requests
+let currentTeamId: string | null = null;
+
+export const setApiTeamContext = (teamId: string | null) => {
+  currentTeamId = teamId;
+};
+
+export const getApiTeamContext = (): string | null => {
+  return currentTeamId;
+};
+
+const api = axios.create({
+  baseURL: API_URL,
+  headers: {
+    'Content-Type': 'application/json',
+  },
+  timeout: 30000, // 30 seconds timeout
+  withCredentials: true, // Required for CORS with credentials
+});
+
+// Request interceptor to add auth token and team context
+api.interceptors.request.use(
+  (config) => {
+    // Check for superadmin token first
+    const superadminToken = Cookies.get('superadminAccessToken');
+    if (superadminToken) {
+      config.headers.Authorization = `Bearer ${superadminToken}`;
+      return config;
+    }
+    
+    // Regular user token
+    const token = Cookies.get('accessToken');
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
+    
+    // Add team context header from memory
+    if (currentTeamId) {
+      config.headers['X-Team-Id'] = currentTeamId;
+    }
+    
+    return config;
+  },
+  (error) => Promise.reject(error)
+);
+
 // Helper function to get cookie options
 type CookieOptions = {
   domain?: string;
@@ -24,26 +70,6 @@ const getCookieOptions = (): CookieOptions => {
   }
   return { sameSite: 'lax', secure: true };
 };
-
-const api = axios.create({
-  baseURL: API_URL,
-  headers: {
-    'Content-Type': 'application/json',
-  },
-  timeout: 30000, // 30 seconds timeout
-});
-
-// Request interceptor to add auth token
-api.interceptors.request.use(
-  (config) => {
-    const token = Cookies.get('accessToken');
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
-    }
-    return config;
-  },
-  (error) => Promise.reject(error)
-);
 
 // Response interceptor to handle token refresh
 api.interceptors.response.use(
@@ -100,26 +126,29 @@ export const authApi = {
   logout: () => api.post('/auth/logout'),
 
   // Google OAuth
-  getGoogleAuthUrl: (type: 'login' | 'link' = 'login') =>
+  getGoogleAuthUrl: (type: 'login' | 'register' | 'link' = 'login') =>
     api.get('/google/auth-url', { params: { type } }),
 };
 
 // Dashboard API
 export const dashboardApi = {
-  getAnalytics: (period?: string) =>
-    api.get('/dashboard/analytics', { params: { period } }),
+  getAnalytics: (period?: string, year?: number, month?: number) =>
+    api.get('/dashboard/analytics', { params: { period, year, month } }),
   
-  getLeadsByMonth: (year?: number) =>
-    api.get('/dashboard/leads-by-month', { params: { year } }),
+  getLeadsByMonth: (year?: number, month?: number) =>
+    api.get('/dashboard/leads-by-month', { params: { year, month } }),
   
-  getRevenueByMonth: (year?: number) =>
-    api.get('/dashboard/revenue-by-month', { params: { year } }),
+  getRevenueByMonth: (year?: number, month?: number) =>
+    api.get('/dashboard/revenue-by-month', { params: { year, month } }),
   
-  getLeadSources: () => api.get('/dashboard/lead-sources'),
+  getLeadSources: (year?: number, month?: number) => 
+    api.get('/dashboard/lead-sources', { params: { year, month } }),
   
-  getPipelineOverview: () => api.get('/dashboard/pipeline-overview'),
+  getPipelineOverview: (year?: number, month?: number) => 
+    api.get('/dashboard/pipeline-overview', { params: { year, month } }),
   
-  getRecentDeals: () => api.get('/dashboard/recent-deals'),
+  getRecentDeals: (year?: number, month?: number) => 
+    api.get('/dashboard/recent-deals', { params: { year, month } }),
   
   getUpcomingActivities: () => api.get('/dashboard/upcoming-activities'),
 };
@@ -142,6 +171,8 @@ export const leadsApi = {
     label?: string;
     search?: string;
     isArchived?: string;
+    startDate?: string;
+    endDate?: string;
   }) => api.get('/leads/kanban', { params }),
   
   getById: (id: string) => api.get(`/leads/${id}`),
@@ -227,6 +258,8 @@ export const teamApi = {
   
   getById: (id: string) => api.get(`/team/${id}`),
   
+  getAssignable: () => api.get('/team/assignable'),
+  
   create: (data: CreateTeamMemberData) => api.post('/team', data),
   
   update: (id: string, data: Partial<CreateTeamMemberData>) =>
@@ -241,9 +274,69 @@ export const teamApi = {
     api.get(`/team/${id}/performance`, { params: { period } }),
 };
 
+// Teams Management API (Multi-team feature)
+export const teamsApi = {
+  // Team CRUD
+  getUserTeams: () => api.get('/teams'),
+  
+  createTeam: (data: { name: string; description?: string; logo?: string }) =>
+    api.post('/teams', data),
+  
+  getTeam: (teamId: string) => api.get(`/teams/${teamId}`),
+  
+  updateTeam: (teamId: string, data: { name?: string; description?: string; logo?: string }) =>
+    api.put(`/teams/${teamId}`, data),
+  
+  deleteTeam: (teamId: string) => api.delete(`/teams/${teamId}`),
+  
+  setDefaultTeam: (teamId: string) => api.post(`/teams/${teamId}/set-default`),
+  
+  // Team Roles
+  getRoles: (teamId: string) => api.get(`/teams/${teamId}/roles`),
+  
+  createRole: (teamId: string, data: CreateTeamRoleData) =>
+    api.post(`/teams/${teamId}/roles`, data),
+  
+  updateRole: (teamId: string, roleId: string, data: Partial<CreateTeamRoleData>) =>
+    api.put(`/teams/${teamId}/roles/${roleId}`, data),
+  
+  deleteRole: (teamId: string, roleId: string) =>
+    api.delete(`/teams/${teamId}/roles/${roleId}`),
+  
+  // Team Members
+  getMembers: (teamId: string) => api.get(`/teams/${teamId}/members`),
+  
+  updateMemberRole: (teamId: string, memberId: string, roleId: string) =>
+    api.put(`/teams/${teamId}/members/${memberId}`, { roleId }),
+  
+  removeMember: (teamId: string, memberId: string) =>
+    api.delete(`/teams/${teamId}/members/${memberId}`),
+  
+  // Invitations
+  inviteMember: (teamId: string, data: { email: string; roleId?: string }) =>
+    api.post(`/teams/${teamId}/invitations`, data),
+  
+  getInvitations: (teamId: string) => api.get(`/teams/${teamId}/invitations`),
+  
+  cancelInvitation: (teamId: string, invitationId: string) =>
+    api.delete(`/teams/${teamId}/invitations/${invitationId}`),
+  
+  acceptInvitation: (token: string) =>
+    api.post(`/teams/invitations/${token}/accept`),
+  
+  // SMTP Configuration
+  getSmtpConfig: (teamId: string) => api.get(`/teams/${teamId}/smtp`),
+  
+  updateSmtpConfig: (teamId: string, data: TeamSmtpConfigData) =>
+    api.post(`/teams/${teamId}/smtp`, data),
+  
+  testSmtpConfig: (teamId: string) =>
+    api.post(`/teams/${teamId}/smtp/test`),
+};
+
 // Invoices API
 export const invoicesApi = {
-  getAll: (params?: { status?: string; leadId?: string }) =>
+  getAll: (params?: { status?: string; leadId?: string; startDate?: string; endDate?: string }) =>
     api.get('/invoices', { params }),
   
   getById: (id: string) => api.get(`/invoices/${id}`),
@@ -301,6 +394,39 @@ export const reportsApi = {
     api.get('/reports/export/leads/pdf', { params, responseType: 'blob' }),
 };
 
+// Search API
+export const searchApi = {
+  global: (query: string, limit?: number) =>
+    api.get('/leads/search', { params: { q: query, limit } }),
+};
+
+// Subscription API
+export const subscriptionApi = {
+  // Plans
+  getPlans: () => api.get('/subscriptions/plans'),
+  
+  getPlanById: (id: string) => api.get(`/subscriptions/plans/${id}`),
+  
+  // User Subscription
+  getCurrentSubscription: () => api.get('/subscriptions/current'),
+  
+  getUsage: () => api.get('/subscriptions/usage'),
+  
+  createCheckout: (planId: string) => 
+    api.post('/subscriptions/create-checkout', { planId }),
+  
+  cancelSubscription: () => api.post('/subscriptions/cancel'),
+  
+  reactivateSubscription: () => api.post('/subscriptions/reactivate'),
+  
+  // Billing
+  getBillingHistory: () => api.get('/subscriptions/billing/history'),
+  
+  getInvoices: () => api.get('/subscriptions/invoices'),
+  
+  getInvoiceById: (id: string) => api.get(`/subscriptions/invoices/${id}`),
+};
+
 // Types
 export interface CreateLeadData {
   title: string;
@@ -316,6 +442,7 @@ export interface CreateLeadData {
   source?: string;
   dueDate?: string;
   description?: string;
+  picId?: string;
 }
 
 export interface CreateMeetingData {
@@ -350,10 +477,7 @@ export interface CreateTeamMemberData {
   email: string;
   password: string;
   fullName: string;
-  role: 'ADMIN' | 'PROJECT_MANAGER' | 'SALES' | 'VIEWER';
-  department?: string;
   phone?: string;
-  reportsToId?: string;
 }
 
 export interface CreateInvoiceData {
@@ -372,7 +496,6 @@ export interface CreateInvoiceData {
 export interface UpdateProfileData {
   fullName?: string;
   phone?: string;
-  department?: string;
   bio?: string;
   avatar?: string;
   skills?: string[];
@@ -392,3 +515,181 @@ export interface ReportParams {
   stage?: string;
   picId?: string;
 }
+
+export interface CreateTeamRoleData {
+  name: string;
+  description?: string;
+  color?: string;
+  permissions: Record<string, Record<string, boolean>>;
+  isDefault?: boolean;
+  reportToRoleId?: string;
+}
+
+export interface TeamSmtpConfigData {
+  host: string;
+  port: number;
+  secure?: boolean;
+  username: string;
+  password: string;
+  fromEmail: string;
+  fromName?: string;
+}
+
+// Subscription Types
+export interface SubscriptionPlanData {
+  id: string;
+  name: string;
+  displayName: string;
+  description: string | null;
+  maxUsers: number;
+  maxTeams: number;
+  maxLeads: number;
+  priceMonthly: number;
+  features: string[] | null;
+  isActive: boolean;
+  sortOrder?: number;
+}
+
+export interface SubscriptionData {
+  hasSubscription: boolean;
+  subscription?: {
+    id: string;
+    status: string;
+    currentPeriodStart: string;
+    currentPeriodEnd: string;
+    cancelAtPeriodEnd: boolean;
+  };
+  plan: SubscriptionPlanData;
+  usage: {
+    users: number;
+    teams: number;
+    leads: number;
+    maxUsers: number;
+    maxTeams: number;
+    maxLeads: number;
+  };
+}
+
+export interface UsageData {
+  users: {
+    current: number;
+    limit: number;
+    percentage: number;
+  };
+  teams: {
+    current: number;
+    limit: number;
+    percentage: number;
+  };
+  leads: {
+    current: number;
+    limit: number;
+    percentage: number;
+  };
+}
+
+export interface CheckoutSession {
+  type: 'free' | 'paid';
+  invoiceId?: string;
+  invoiceUrl?: string;
+  invoiceNumber?: string;
+  expiresAt?: string;
+  subscription?: {
+    id: string;
+  };
+}
+
+export interface BillingHistoryItem {
+  id: string;
+  amount: number;
+  currency: string;
+  status: string;
+  paymentMethod: string | null;
+  xenditInvoiceId: string | null;
+  invoiceNumber: string;
+  invoiceUrl: string | null;
+  paidAt: string | null;
+  createdAt: string;
+}
+
+// Superadmin API
+export const superadminApi = {
+  signIn: (email: string, password: string) =>
+    api.post('/superadmin/auth/signin', { email, password }),
+  
+  logout: () => api.post('/superadmin/auth/logout'),
+  
+  refreshToken: (refreshToken: string) =>
+    api.post('/superadmin/auth/refresh-token', { refreshToken }),
+  
+  getProfile: () => api.get('/superadmin/profile'),
+  
+  updateProfile: (data: { fullName?: string; phone?: string }) =>
+    api.put('/superadmin/profile', data),
+  
+  changePassword: (currentPassword: string, newPassword: string) =>
+    api.put('/superadmin/profile/password', { currentPassword, newPassword }),
+  
+  getDashboardStats: () => api.get('/superadmin/dashboard/stats'),
+  
+  // Users
+  getUsers: (params?: { page?: number; limit?: number; search?: string; status?: string }) =>
+    api.get('/superadmin/users', { params }),
+  
+  getUserById: (id: string) => api.get(`/superadmin/users/${id}`),
+  
+  updateUserStatus: (id: string, status: string) =>
+    api.put(`/superadmin/users/${id}/status`, { status }),
+  
+  suspendUser: (id: string, data?: { reason?: string; duration?: number }) =>
+    api.post(`/superadmin/users/${id}/suspend`, data),
+  
+  deleteUser: (id: string) => api.delete(`/superadmin/users/${id}`),
+  
+  // Teams
+  getTeams: (params?: { page?: number; limit?: number; search?: string }) =>
+    api.get('/superadmin/teams', { params }),
+  
+  getTeamById: (id: string) => api.get(`/superadmin/teams/${id}`),
+  
+  archiveTeam: (id: string) => api.post(`/superadmin/teams/${id}/archive`),
+  
+  // Plans
+  getPlans: () => api.get('/superadmin/plans'),
+  
+  createPlan: (data: {
+    name: string;
+    displayName: string;
+    description?: string;
+    maxUsers?: number;
+    maxTeams?: number;
+    maxLeads?: number;
+    priceMonthly?: number;
+    priceYearly?: number;
+    features?: string[];
+    sortOrder?: number;
+    isActive?: boolean;
+    xenditProductId?: string;
+  }) => api.post('/superadmin/plans', data),
+  
+  updatePlan: (id: string, data: Partial<{
+    name: string;
+    displayName: string;
+    description: string;
+    maxUsers: number;
+    maxTeams: number;
+    maxLeads: number;
+    priceMonthly: number;
+    priceYearly: number;
+    features: string[];
+    sortOrder: number;
+    isActive: boolean;
+    xenditProductId: string;
+  }>) => api.put(`/superadmin/plans/${id}`, data),
+  
+  deletePlan: (id: string) => api.delete(`/superadmin/plans/${id}`),
+  
+  // Billing
+  getBillingOverview: (params?: { startDate?: string; endDate?: string; status?: string }) =>
+    api.get('/superadmin/billing', { params }),
+};

@@ -1,10 +1,11 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
 import { useSocket } from '@/lib/socket-context';
+import { useTeam } from '@/lib/team-context';
 import { notificationsApi } from '@/lib/api';
 import {
   LayoutDashboard,
@@ -18,13 +19,21 @@ import {
   Bell,
   Wifi,
   WifiOff,
+  ChevronDown,
+  Check,
+  Plus,
+  Building2,
+  Crown,
+  Receipt,
 } from 'lucide-react';
 
 const navigation = [
   { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
-  { name: 'Leads', href: '/leads', icon: Kanban },
+  { name: 'Leads', href: '/leads', icon: Kanban, permission: { resource: 'leads', action: 'read' } },
   { name: 'Team', href: '/team', icon: Users },
-  { name: 'Invoices', href: '/invoices', icon: FileText },
+  { name: 'Invoices', href: '/invoices', icon: FileText, permission: { resource: 'invoices', action: 'read' } },
+  { name: 'Subscription', href: '/subscription', icon: Crown },
+  { name: 'Billing History', href: '/billing', icon: Receipt },
   { name: 'Notifications', href: '/notifications', icon: Bell, showBadge: true },
 ];
 
@@ -38,20 +47,28 @@ export default function Sidebar() {
   const pathname = usePathname();
   const { user, logout } = useAuth();
   const { unreadCount, setUnreadCount, isConnected } = useSocket();
+  const { teams, currentTeam, switchTeam, hasPermission } = useTeam();
+  const [isTeamDropdownOpen, setIsTeamDropdownOpen] = useState(false);
 
+  // Close dropdown when clicking outside
   useEffect(() => {
-    // Fetch initial unread count
-    const fetchUnreadCount = async () => {
-      try {
-        const response = await notificationsApi.getAll({ unreadOnly: 'true' });
-        setUnreadCount(response.data.data?.unreadCount || 0);
-      } catch (error) {
-        console.error('Error fetching unread count:', error);
+    const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target as Element;
+      if (!target.closest('.team-dropdown')) {
+        setIsTeamDropdownOpen(false);
       }
     };
-    
-    fetchUnreadCount();
-  }, [setUnreadCount]);
+
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  const handleTeamSwitch = async (teamId: string) => {
+    if (teamId !== currentTeam?.id) {
+      await switchTeam(teamId);
+    }
+    setIsTeamDropdownOpen(false);
+  };
 
   return (
     <aside className="fixed inset-y-0 left-0 w-64 bg-gradient-to-b from-primary/10 to-secondary/10 border-r border-primary/10">
@@ -75,9 +92,98 @@ export default function Sidebar() {
           </div>
         </div>
 
+        {/* Team Switcher */}
+        {teams.length > 0 && (
+          <div className="p-3 border-b border-primary/15">
+            <div className="team-dropdown relative">
+              <button
+                onClick={() => setIsTeamDropdownOpen(!isTeamDropdownOpen)}
+                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl bg-white/50 hover:bg-white/70 border border-primary/10 transition-all"
+              >
+                <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white text-xs font-bold">
+                  {currentTeam?.logo ? (
+                    <img src={currentTeam.logo} alt="" className="w-full h-full rounded-lg object-cover" />
+                  ) : (
+                    currentTeam?.name?.charAt(0).toUpperCase() || <Building2 className="w-4 h-4" />
+                  )}
+                </div>
+                <div className="flex-1 text-left min-w-0">
+                  <p className="text-sm font-medium truncate">{currentTeam?.name || 'Select Team'}</p>
+                  <p className="text-xs text-muted truncate">{currentTeam?.role?.name || 'No role'}</p>
+                </div>
+                <ChevronDown className={`w-4 h-4 text-gray-500 transition-transform ${isTeamDropdownOpen ? 'rotate-180' : ''}`} />
+              </button>
+
+              {/* Dropdown Menu */}
+              {isTeamDropdownOpen && (
+                <div className="absolute top-full left-0 right-0 mt-1 bg-white rounded-xl border border-primary/15 shadow-lg z-50 overflow-hidden">
+                  <div className="py-1 max-h-64 overflow-y-auto">
+                    {teams.map((team) => (
+                      <button
+                        key={team.id}
+                        onClick={() => handleTeamSwitch(team.id)}
+                        className={`w-full flex items-center gap-3 px-3 py-2.5 hover:bg-primary/5 transition-colors ${
+                          team.id === currentTeam?.id ? 'bg-primary/10' : ''
+                        }`}
+                      >
+                        <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white text-xs font-bold">
+                          {team.logo ? (
+                            <img src={team.logo} alt="" className="w-full h-full rounded-lg object-cover" />
+                          ) : (
+                            team.name?.charAt(0).toUpperCase()
+                          )}
+                        </div>
+                        <div className="flex-1 text-left min-w-0">
+                          <p className="text-sm font-medium truncate">{team.name}</p>
+                          <p className="text-xs text-muted truncate">{team.role?.name}</p>
+                        </div>
+                        {team.id === currentTeam?.id && (
+                          <Check className="w-4 h-4 text-primary" />
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                  
+                  {/* Create New Team */}
+                  <div className="border-t border-primary/10">
+                    {/* Team Settings */}
+                    {currentTeam && (
+                      <Link
+                        href="/team"
+                        onClick={() => setIsTeamDropdownOpen(false)}
+                        className="flex items-center gap-3 px-3 py-2.5 hover:bg-primary/5 transition-colors text-gray-700"
+                      >
+                        <div className="w-7 h-7 rounded-lg bg-gray-100 flex items-center justify-center">
+                          <Settings className="w-4 h-4 text-gray-500" />
+                        </div>
+                        <span className="text-sm font-medium">Team Settings</span>
+                      </Link>
+                    )}
+                    <Link
+                      href="/team/new"
+                      onClick={() => setIsTeamDropdownOpen(false)}
+                      className="flex items-center gap-3 px-3 py-2.5 hover:bg-primary/5 transition-colors text-primary"
+                    >
+                      <div className="w-7 h-7 rounded-lg border-2 border-dashed border-primary/30 flex items-center justify-center">
+                        <Plus className="w-4 h-4" />
+                      </div>
+                      <span className="text-sm font-medium">Create New Team</span>
+                    </Link>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* Main Navigation */}
         <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
           {navigation.map((item) => {
+            // Hide menu if no permission
+            if (item.permission && !hasPermission(item.permission.resource, item.permission.action)) {
+              return null;
+            }
+
             const isActive = pathname === item.href || pathname.startsWith(item.href + '/');
             return (
               <Link
@@ -131,7 +237,7 @@ export default function Sidebar() {
             </div>
             <div className="flex-1 min-w-0">
               <p className="text-sm font-medium truncate">{user?.fullName || 'User'}</p>
-              <p className="text-xs text-muted truncate">{user?.role || 'Role'}</p>
+              <p className="text-xs text-muted truncate">{currentTeam?.role?.name || 'No role'}</p>
             </div>
           </div>
           <button

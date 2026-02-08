@@ -4,7 +4,9 @@ import { useState, useEffect } from 'react';
 import { notificationsApi } from '@/lib/api';
 import { useSocket } from '@/lib/socket-context';
 import { formatDate } from '@/lib/utils';
-import { Bell, Check, CheckCheck, Trash2, Loader2, Wifi, WifiOff } from 'lucide-react';
+import { Bell, Check, CheckCheck, Trash2, Wifi, WifiOff } from 'lucide-react';
+import { Button, Card, Badge, Loading } from '@/components/ui';
+import { PageHeader } from '@/components/layout';
 
 interface Notification {
   id: string;
@@ -98,38 +100,22 @@ export default function NotificationsPage() {
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center h-96">
-        <Loader2 className="w-8 h-8 animate-spin text-primary" />
-      </div>
+      <Loading size="lg" className="h-96" />
     );
   }
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-start justify-between">
-        <div>
-          <div className="flex items-center gap-3">
-            <h1 className="text-2xl font-bold">Notifications</h1>
-            <div className={`flex items-center gap-1.5 px-2 py-1 rounded-full text-xs ${isConnected ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>
-              {isConnected ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
-              {isConnected ? 'Real-time' : 'Connecting...'}
-            </div>
-          </div>
-          <p className="text-muted text-sm mt-1">
-            {unreadCount > 0 ? `You have ${unreadCount} unread notifications` : 'All caught up!'}
-          </p>
-        </div>
-        {unreadCount > 0 && (
-          <button
-            onClick={handleMarkAllAsRead}
-            className="flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-xl text-sm font-medium hover:bg-primary/90"
-          >
+      <PageHeader
+        title="Notifications"
+        description={unreadCount > 0 ? `You have ${unreadCount} unread notifications` : 'All caught up!'}
+        actions={unreadCount > 0 && (
+          <Button variant="primary" onClick={handleMarkAllAsRead}>
             <CheckCheck className="w-4 h-4" />
             Mark All as Read
-          </button>
+          </Button>
         )}
-      </div>
+      />
 
       {/* Filters */}
       <div className="flex gap-2">

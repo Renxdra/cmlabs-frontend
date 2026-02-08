@@ -12,6 +12,9 @@ import {
   DollarSign,
   Loader2,
 } from 'lucide-react';
+import { Button } from '@/components/ui';
+import { Toggle } from '@/components/ui';
+import { PageHeader } from '@/components/layout';
 
 export default function SettingsPage() {
   const [isSaving, setIsSaving] = useState(false);
@@ -45,35 +48,16 @@ export default function SettingsPage() {
     setIsSaving(false);
   };
 
-  const ToggleSwitch = ({
-    checked,
-    onChange,
-  }: {
-    checked: boolean;
-    onChange: (value: boolean) => void;
-  }) => (
-    <button
-      type="button"
-      onClick={() => onChange(!checked)}
-      className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-        checked ? 'bg-primary' : 'bg-gray-200'
-      }`}
-    >
-      <span
-        className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-          checked ? 'translate-x-6' : 'translate-x-1'
-        }`}
-      />
-    </button>
-  );
+  const handleToggle = (key: keyof typeof settings) => {
+    setSettings((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
 
   return (
     <div className="space-y-6 max-w-3xl">
-      {/* Header */}
-      <div>
-        <h1 className="text-2xl font-bold">Settings</h1>
-        <p className="text-muted text-sm mt-1">Manage your preferences and configurations</p>
-      </div>
+      <PageHeader
+        title="Settings"
+        description="Manage your preferences and configurations"
+      />
 
       {/* Notifications Settings */}
       <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
@@ -95,9 +79,9 @@ export default function SettingsPage() {
                 <p className="text-xs text-muted">Receive notifications via email</p>
               </div>
             </div>
-            <ToggleSwitch
+            <Toggle
               checked={settings.emailNotifications}
-              onChange={(v) => setSettings({ ...settings, emailNotifications: v })}
+              onChange={() => handleToggle('emailNotifications')}
             />
           </div>
           <div className="flex items-center justify-between">
@@ -108,9 +92,9 @@ export default function SettingsPage() {
                 <p className="text-xs text-muted">Receive push notifications in browser</p>
               </div>
             </div>
-            <ToggleSwitch
+            <Toggle
               checked={settings.pushNotifications}
-              onChange={(v) => setSettings({ ...settings, pushNotifications: v })}
+              onChange={() => handleToggle('pushNotifications')}
             />
           </div>
           <div className="border-t border-gray-100 pt-5">
@@ -118,30 +102,30 @@ export default function SettingsPage() {
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <p className="text-sm text-gray-600">Lead assignments</p>
-                <ToggleSwitch
+                <Toggle
                   checked={settings.leadAssignmentNotify}
-                  onChange={(v) => setSettings({ ...settings, leadAssignmentNotify: v })}
+                  onChange={() => handleToggle('leadAssignmentNotify')}
                 />
               </div>
               <div className="flex items-center justify-between">
                 <p className="text-sm text-gray-600">Deal closures</p>
-                <ToggleSwitch
+                <Toggle
                   checked={settings.dealClosedNotify}
-                  onChange={(v) => setSettings({ ...settings, dealClosedNotify: v })}
+                  onChange={() => handleToggle('dealClosedNotify')}
                 />
               </div>
               <div className="flex items-center justify-between">
                 <p className="text-sm text-gray-600">Task reminders</p>
-                <ToggleSwitch
+                <Toggle
                   checked={settings.taskReminderNotify}
-                  onChange={(v) => setSettings({ ...settings, taskReminderNotify: v })}
+                  onChange={() => handleToggle('taskReminderNotify')}
                 />
               </div>
               <div className="flex items-center justify-between">
                 <p className="text-sm text-gray-600">Weekly reports</p>
-                <ToggleSwitch
+                <Toggle
                   checked={settings.weeklyReportNotify}
-                  onChange={(v) => setSettings({ ...settings, weeklyReportNotify: v })}
+                  onChange={() => handleToggle('weeklyReportNotify')}
                 />
               </div>
             </div>
@@ -169,9 +153,9 @@ export default function SettingsPage() {
                 <p className="text-xs text-muted">Use dark theme (coming soon)</p>
               </div>
             </div>
-            <ToggleSwitch
+            <Toggle
               checked={settings.darkMode}
-              onChange={(v) => setSettings({ ...settings, darkMode: v })}
+              onChange={() => handleToggle('darkMode')}
             />
           </div>
           <div className="flex items-center justify-between">
@@ -182,9 +166,9 @@ export default function SettingsPage() {
                 <p className="text-xs text-muted">Reduce spacing for more content</p>
               </div>
             </div>
-            <ToggleSwitch
+            <Toggle
               checked={settings.compactMode}
-              onChange={(v) => setSettings({ ...settings, compactMode: v })}
+              onChange={() => handleToggle('compactMode')}
             />
           </div>
         </div>
@@ -293,19 +277,19 @@ export default function SettingsPage() {
               <p className="text-sm font-medium">Activity Sharing</p>
               <p className="text-xs text-muted">Allow team to see your activity</p>
             </div>
-            <ToggleSwitch
+            <Toggle
               checked={settings.activitySharing}
-              onChange={(v) => setSettings({ ...settings, activitySharing: v })}
+              onChange={() => handleToggle('activitySharing')}
             />
           </div>
           <div className="flex items-center justify-between">
             <div>
               <p className="text-sm font-medium">Online Status</p>
-              <p className="text-xs text-muted">Show when you&apos;re online</p>
+              <p className="text-xs text-muted">Show when you're online</p>
             </div>
-            <ToggleSwitch
+            <Toggle
               checked={settings.showOnlineStatus}
-              onChange={(v) => setSettings({ ...settings, showOnlineStatus: v })}
+              onChange={() => handleToggle('showOnlineStatus')}
             />
           </div>
         </div>
@@ -313,14 +297,9 @@ export default function SettingsPage() {
 
       {/* Save Button */}
       <div className="flex justify-end pt-4">
-        <button
-          onClick={handleSave}
-          disabled={isSaving}
-          className="px-6 py-2.5 bg-primary text-white rounded-xl text-sm font-medium hover:bg-primary/90 disabled:opacity-50 flex items-center gap-2"
-        >
-          {isSaving && <Loader2 className="w-4 h-4 animate-spin" />}
+        <Button onClick={handleSave} disabled={isSaving} isLoading={isSaving}>
           {isSaving ? 'Saving...' : 'Save Changes'}
-        </button>
+        </Button>
       </div>
     </div>
   );

@@ -17,14 +17,6 @@ export const LEAD_PRIORITIES = [
   { key: 'URGENT', label: 'Urgent', color: 'bg-red-100 text-red-600' },
 ] as const;
 
-// User roles
-export const USER_ROLES = [
-  { key: 'ADMIN', label: 'Admin' },
-  { key: 'PROJECT_MANAGER', label: 'Project Manager' },
-  { key: 'SALES', label: 'Sales' },
-  { key: 'VIEWER', label: 'Viewer' },
-] as const;
-
 // User statuses
 export const USER_STATUSES = [
   { key: 'ACTIVE', label: 'Active', color: 'bg-green-100 text-green-600' },

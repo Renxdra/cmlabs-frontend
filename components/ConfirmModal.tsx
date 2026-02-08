@@ -12,6 +12,8 @@ interface ConfirmModalProps {
   onConfirm: () => void;
   onCancel: () => void;
   isLoading?: boolean;
+  confirmLoading?: boolean;
+  icon?: React.ReactNode;
 }
 
 export default function ConfirmModal({
@@ -24,6 +26,8 @@ export default function ConfirmModal({
   onConfirm,
   onCancel,
   isLoading = false,
+  confirmLoading = false,
+  icon,
 }: ConfirmModalProps) {
   if (!isOpen) return null;
 
@@ -54,6 +58,7 @@ export default function ConfirmModal({
   };
 
   const styles = getVariantStyles();
+  const loading = isLoading || confirmLoading;
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
@@ -63,16 +68,21 @@ export default function ConfirmModal({
       >
         <div className="p-6">
           <div className="flex items-start gap-4">
-            <div className={`p-3 rounded-full ${styles.iconBg}`}>
-              <styles.Icon className={`w-6 h-6 ${styles.iconColor}`} />
-            </div>
+            {icon ? (
+              <div className="p-3 rounded-full">{icon}</div>
+            ) : (
+              <div className={`p-3 rounded-full ${styles.iconBg}`}>
+                <styles.Icon className={`w-6 h-6 ${styles.iconColor}`} />
+              </div>
+            )}
             <div className="flex-1">
               <h3 className="text-lg font-semibold text-gray-900">{title}</h3>
               <p className="mt-2 text-sm text-gray-600">{message}</p>
             </div>
             <button
               onClick={onCancel}
-              className="p-1 hover:bg-gray-100 rounded-lg transition-colors"
+              disabled={loading}
+              className="p-1 hover:bg-gray-100 rounded-lg transition-colors disabled:opacity-50"
             >
               <X className="w-5 h-5 text-gray-400" />
             </button>
@@ -81,17 +91,17 @@ export default function ConfirmModal({
         <div className="flex gap-3 px-6 pb-6">
           <button
             onClick={onCancel}
-            disabled={isLoading}
+            disabled={loading}
             className="flex-1 px-4 py-2.5 border border-gray-200 text-gray-700 rounded-xl font-medium hover:bg-gray-50 transition-colors disabled:opacity-50"
           >
             {cancelText}
           </button>
           <button
             onClick={onConfirm}
-            disabled={isLoading}
+            disabled={loading}
             className={`flex-1 px-4 py-2.5 text-white rounded-xl font-medium transition-colors disabled:opacity-50 ${styles.buttonBg}`}
           >
-            {isLoading ? 'Loading...' : confirmText}
+            {loading ? 'Loading...' : confirmText}
           </button>
         </div>
       </div>

@@ -1,14 +1,18 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { useTeam } from '@/lib/team-context';
+import { usePeriod } from '@/lib/period-context';
 import { invoicesApi, leadsApi } from '@/lib/api';
 import { INVOICE_STATUSES } from '@/lib/constants';
 import { formatCurrency, formatDate } from '@/lib/utils';
+import PermissionDenied from '@/components/PermissionDenied';
+import { Button, Card, Input, Badge, Loading } from '@/components/ui';
+import { PageHeader } from '@/components/layout';
 import {
   Plus,
   Search,
   FileText,
-  Loader2,
   X,
   Eye,
   Send,
@@ -39,21 +43,34 @@ interface Lead {
 }
 
 export default function InvoicesPage() {
+  const { hasPermission } = useTeam();
+  const { getApiParams } = usePeriod();
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [leads, setLeads] = useState<Lead[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState('');
   const [showAddModal, setShowAddModal] = useState(false);
   const [selectedInvoice, setSelectedInvoice] = useState<string | null>(null);
+  const [permissionDenied, setPermissionDenied] = useState<{ isOpen: boolean; action: string; resource: string }>({
+    isOpen: false,
+    action: '',
+    resource: '',
+  });
 
   useEffect(() => {
     fetchInvoices();
     fetchLeads();
-  }, [statusFilter]);
+  }, [statusFilter, getApiParams]);
 
   const fetchInvoices = async () => {
     try {
-      const params = statusFilter ? { status: statusFilter } : {};
+      const params: any = statusFilter ? { status: statusFilter } : {};
+      
+      // Add period filter parameters
+      const periodParams = getApiParams();
+      if (periodParams.year !== undefined) params.year = periodParams.year;
+      if (periodParams.month !== undefined) params.month = periodParams.month;
+      
       const response = await invoicesApi.getAll(params);
       const invoicesData = response.data.data?.invoices || response.data.data || [];
       setInvoices(Array.isArray(invoicesData) ? invoicesData : []);
@@ -75,6 +92,12 @@ export default function InvoicesPage() {
   };
 
   const handleStatusChange = async (id: string, status: string) => {
+    // Check permission
+    if (!hasPermission('invoices', 'update')) {
+      setPermissionDenied({ isOpen: true, action: 'update', resource: 'invoices' });
+      return;
+    }
+
     try {
       await invoicesApi.updateStatus(id, status);
       await fetchInvoices();
@@ -85,6 +108,14 @@ export default function InvoicesPage() {
     }
   };
 
+  const handleViewInvoice = (id: string) => {
+    if (!hasPermission('invoices', 'read')) {
+      setPermissionDenied({ isOpen: true, action: 'read', resource: 'invoices' });
+      return;
+    }
+    setSelectedInvoice(id);
+  };
+
   const getStatusColor = (status: string) => {
     const found = INVOICE_STATUSES.find((s) => s.key === status);
     return found?.color || 'bg-gray-100 text-gray-600';
@@ -92,28 +123,22 @@ export default function InvoicesPage() {
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center h-96">
-        <Loader2 className="w-8 h-8 animate-spin text-primary" />
-      </div>
+      <Loading size="lg" className="h-96" />
     );
   }
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-start justify-between">
-        <div>
-          <h1 className="text-2xl font-bold">Invoices</h1>
-          <p className="text-muted text-sm mt-1">Manage and track your invoices</p>
-        </div>
-        <button
-          onClick={() => setShowAddModal(true)}
-          className="flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-xl text-sm font-medium hover:bg-primary/90"
-        >
-          <Plus className="w-4 h-4" />
-          Create Invoice
-        </button>
-      </div>
+      <PageHeader
+        title="Invoices"
+        description="Manage and track your invoices"
+        actions={hasPermission('invoices', 'create') && (
+          <Button variant="primary" onClick={() => setShowAddModal(true)}>
+            <Plus className="w-4 h-4" />
+            Create Invoice
+          </Button>
+        )}
+      />
 
       {/* Filters */}
       <div className="flex items-center gap-4">
@@ -237,14 +262,16 @@ export default function InvoicesPage() {
                   </td>
                   <td className="px-5 py-4">
                     <div className="flex items-center gap-2">
-                      <button 
-                        onClick={() => setSelectedInvoice(invoice.id)}
-                        className="p-2 hover:bg-gray-100 rounded-lg text-gray-500" 
-                        title="View"
-                      >
-                        <Eye className="w-4 h-4" />
-                      </button>
-                      {invoice.status === 'DRAFT' && (
+                      {hasPermission('invoices', 'read') && (
+                        <button 
+                          onClick={() => handleViewInvoice(invoice.id)}
+                          className="p-2 hover:bg-gray-100 rounded-lg text-gray-500" 
+                          title="View"
+                        >
+                          <Eye className="w-4 h-4" />
+                        </button>
+                      )}
+                      {hasPermission('invoices', 'update') && invoice.status === 'DRAFT' && (
                         <button
                           onClick={() => handleStatusChange(invoice.id, 'SENT')}
                           className="p-2 hover:bg-blue-50 rounded-lg text-blue-500"
@@ -253,7 +280,7 @@ export default function InvoicesPage() {
                           <Send className="w-4 h-4" />
                         </button>
                       )}
-                      {invoice.status === 'SENT' && (
+                      {hasPermission('invoices', 'update') && invoice.status === 'SENT' && (
                         <button
                           onClick={() => handleStatusChange(invoice.id, 'PAID')}
                           className="p-2 hover:bg-green-50 rounded-lg text-green-500"
@@ -290,6 +317,14 @@ export default function InvoicesPage() {
           onClose={() => setSelectedInvoice(null)}
         />
       )}
+
+      {/* Permission Denied Notification */}
+      <PermissionDenied
+        isOpen={permissionDenied.isOpen}
+        onClose={() => setPermissionDenied({ isOpen: false, action: '', resource: '' })}
+        action={permissionDenied.action}
+        resource={permissionDenied.resource}
+      />
     </div>
   );
 }
@@ -507,21 +542,12 @@ function AddInvoiceModal({
           </div>
 
           <div className="flex justify-end gap-3 pt-4">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-5 py-2.5 border border-gray-200 rounded-xl text-sm font-medium hover:bg-gray-50"
-            >
+            <Button variant="secondary" onClick={onClose}>
               Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={isLoading}
-              className="px-5 py-2.5 bg-primary text-white rounded-xl text-sm font-medium hover:bg-primary/90 disabled:opacity-50 flex items-center gap-2"
-            >
-              {isLoading && <Loader2 className="w-4 h-4 animate-spin" />}
+            </Button>
+            <Button variant="primary" type="submit" isLoading={isLoading}>
               Create Invoice
-            </button>
+            </Button>
           </div>
         </form>
       </div>
@@ -557,9 +583,7 @@ function ViewInvoiceModal({
   if (isLoading) {
     return (
       <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-        <div className="bg-white rounded-2xl p-8">
-          <Loader2 className="w-8 h-8 animate-spin text-primary" />
-        </div>
+        <Loading size="lg" />
       </div>
     );
   }

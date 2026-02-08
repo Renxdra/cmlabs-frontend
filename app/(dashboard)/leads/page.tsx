@@ -2,9 +2,14 @@
 
 import { useState, useEffect } from 'react';
 import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea/dnd';
-import { leadsApi, CreateLeadData } from '@/lib/api';
+import { useTeam } from '@/lib/team-context';
+import { usePeriod } from '@/lib/period-context';
+import { leadsApi, CreateLeadData, teamApi } from '@/lib/api';
 import { LEAD_STAGES, LEAD_PRIORITIES, LEAD_SOURCES } from '@/lib/constants';
 import { formatCurrency, getPriorityColor } from '@/lib/utils';
+import PermissionDenied from '@/components/PermissionDenied';
+import { Button, Card, Input, Badge, Loading } from '@/components/ui';
+import { PageHeader, FilterPanel, SearchBar, ToggleFilter } from '@/components/layout';
 import {
   Plus,
   Filter,
@@ -40,12 +45,20 @@ interface KanbanData {
 }
 
 export default function LeadsPage() {
+  const { hasPermission } = useTeam();
+  const { getApiParams } = usePeriod();
   const [kanbanData, setKanbanData] = useState<KanbanData>({});
   const [isLoading, setIsLoading] = useState(true);
   const [showAddModal, setShowAddModal] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [showFilters, setShowFilters] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
+  const [assignableMembers, setAssignableMembers] = useState<{ id: string; fullName: string }[]>([]);
+  const [permissionDenied, setPermissionDenied] = useState<{ isOpen: boolean; action: string; resource: string }>({
+    isOpen: false,
+    action: '',
+    resource: '',
+  });
   const [filters, setFilters] = useState({
     priority: '',
     source: '',
@@ -54,7 +67,18 @@ export default function LeadsPage() {
 
   useEffect(() => {
     fetchKanbanData();
-  }, [showArchived, filters]);
+    fetchAssignableMembers();
+  }, [showArchived, filters, getApiParams]);
+
+  const fetchAssignableMembers = async () => {
+    try {
+      const response = await teamApi.getAssignable();
+      setAssignableMembers(response.data.data || []);
+    } catch (error) {
+      console.error('Error fetching assignable members:', error);
+      setAssignableMembers([]);
+    }
+  };
 
   const fetchKanbanData = async () => {
     try {
@@ -63,6 +87,11 @@ export default function LeadsPage() {
       if (filters.priority) params.priority = filters.priority;
       if (filters.source) params.source = filters.source;
       if (filters.picId) params.picId = filters.picId;
+      
+      // Add period filter parameters
+      const periodParams = getApiParams();
+      if (periodParams.year !== undefined) params.year = periodParams.year;
+      if (periodParams.month !== undefined) params.month = periodParams.month;
       
       const response = await leadsApi.getKanban(params);
       const data: KanbanData = {};
@@ -84,6 +113,12 @@ export default function LeadsPage() {
   };
 
   const handleDragEnd = async (result: DropResult) => {
+    // Check permission to update
+    if (!hasPermission('leads', 'update')) {
+      setPermissionDenied({ isOpen: true, action: 'update', resource: 'leads' });
+      return;
+    }
+
     const { destination, source, draggableId } = result;
 
     if (!destination) return;
@@ -112,6 +147,12 @@ export default function LeadsPage() {
   };
 
   const handleAddLead = async (data: CreateLeadData) => {
+    // Check permission
+    if (!hasPermission('leads', 'create')) {
+      setPermissionDenied({ isOpen: true, action: 'create', resource: 'leads' });
+      return { success: false, error: 'Tidak memiliki izin untuk membuat lead' };
+    }
+
     try {
       const response = await leadsApi.create(data);
       
@@ -146,58 +187,41 @@ export default function LeadsPage() {
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center h-96">
-        <Loader2 className="w-8 h-8 animate-spin text-primary" />
-      </div>
+      <Loading size="lg" className="h-96" />
     );
   }
 
   return (
     <div className="space-y-4">
-      {/* Header */}
-      <div className="flex items-start justify-between">
-        <div>
-          <h1 className="text-2xl font-bold">Leads Management</h1>
-          <p className="text-muted text-sm mt-1">Kanban pipeline with drag & drop</p>
-        </div>
-        <div className="flex items-center gap-3">
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-            <input
-              type="text"
+      <PageHeader
+        title="Leads Management"
+        description="Kanban pipeline with drag & drop"
+        actions={
+          <div className="flex items-center gap-3">
+            <SearchBar
               placeholder="Search leads..."
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-10 pr-4 py-2 bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/20"
+              onChange={setSearchQuery}
             />
+            <ToggleFilter
+              label="Filters"
+              active={showFilters}
+              onToggle={() => setShowFilters(!showFilters)}
+            />
+            <ToggleFilter
+              label={showArchived ? 'Active Leads' : 'Archive'}
+              active={showArchived}
+              onToggle={() => setShowArchived(!showArchived)}
+            />
+            {hasPermission('leads', 'create') && (
+              <Button variant="primary" onClick={() => setShowAddModal(true)}>
+                <Plus className="w-4 h-4" />
+                Add Lead
+              </Button>
+            )}
           </div>
-          <button 
-            onClick={() => setShowFilters(!showFilters)}
-            className={`flex items-center gap-2 px-4 py-2 border rounded-xl text-sm hover:bg-gray-50 ${
-              showFilters ? 'bg-primary text-white hover:bg-primary/90' : 'bg-white border-gray-200'
-            }`}
-          >
-            <Filter className="w-4 h-4" />
-            Filters
-          </button>
-          <button 
-            onClick={() => setShowArchived(!showArchived)}
-            className={`flex items-center gap-2 px-4 py-2 border rounded-xl text-sm hover:bg-gray-50 ${
-              showArchived ? 'bg-primary text-white hover:bg-primary/90' : 'bg-white border-gray-200'
-            }`}
-          >
-            <Archive className="w-4 h-4" />
-            {showArchived ? 'Active Leads' : 'Archive'}
-          </button>
-          <button
-            onClick={() => setShowAddModal(true)}
-            className="flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-xl text-sm font-medium hover:bg-primary/90"
-          >
-            <Plus className="w-4 h-4" />
-            Add Lead
-          </button>
-        </div>
-      </div>
+        }
+      />
 
       {/* Filter Panel */}
       {showFilters && (
@@ -214,6 +238,21 @@ export default function LeadsPage() {
                 {LEAD_PRIORITIES.map((priority) => (
                   <option key={priority.key} value={priority.key}>
                     {priority.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Assigned To</label>
+              <select
+                value={filters.picId}
+                onChange={(e) => setFilters({ ...filters, picId: e.target.value })}
+                className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/20"
+              >
+                <option value="">All Members</option>
+                {assignableMembers.map((member) => (
+                  <option key={member.id} value={member.id}>
+                    {member.fullName}
                   </option>
                 ))}
               </select>
@@ -380,8 +419,20 @@ export default function LeadsPage() {
 
       {/* Add Lead Modal */}
       {showAddModal && (
-        <AddLeadModal onClose={() => setShowAddModal(false)} onSubmit={handleAddLead} />
+        <AddLeadModal 
+          onClose={() => setShowAddModal(false)} 
+          onSubmit={handleAddLead}
+          assignableMembers={assignableMembers}
+        />
       )}
+
+      {/* Permission Denied Notification */}
+      <PermissionDenied
+        isOpen={permissionDenied.isOpen}
+        onClose={() => setPermissionDenied({ isOpen: false, action: '', resource: '' })}
+        action={permissionDenied.action}
+        resource={permissionDenied.resource}
+      />
     </div>
   );
 }
@@ -389,9 +440,11 @@ export default function LeadsPage() {
 function AddLeadModal({
   onClose,
   onSubmit,
+  assignableMembers,
 }: {
   onClose: () => void;
   onSubmit: (data: CreateLeadData) => Promise<{ success: boolean; error?: any }>;
+  assignableMembers: { id: string; fullName: string }[];
 }) {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string>('');
@@ -407,6 +460,7 @@ function AddLeadModal({
     contactPhone: '',
     source: '',
     description: '',
+    picId: '',
   });
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -553,6 +607,22 @@ function AddLeadModal({
               {LEAD_SOURCES.map((source) => (
                 <option key={source} value={source}>
                   {source}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Assign To</label>
+            <select
+              value={formData.picId}
+              onChange={(e) => setFormData({ ...formData, picId: e.target.value })}
+              className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20"
+            >
+              <option value="">Unassigned (will be assigned to you)</option>
+              {assignableMembers.map((member) => (
+                <option key={member.id} value={member.id}>
+                  {member.fullName}
                 </option>
               ))}
             </select>

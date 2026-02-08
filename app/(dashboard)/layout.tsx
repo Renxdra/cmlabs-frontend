@@ -3,6 +3,7 @@
 import { ReactNode } from 'react';
 import { useAuth } from '@/lib/auth-context';
 import { SocketProvider } from '@/lib/socket-context';
+import { PeriodProvider } from '@/lib/period-context';
 import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 import Sidebar from '@/components/layout/Sidebar';
@@ -37,16 +38,18 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
 
   return (
     <SocketProvider>
-      <div className="min-h-screen bg-background">
-        <MobileWarning />
-        <Sidebar />
-        <main className="pl-64">
-          <div className="p-6">
-            <Topbar />
-            {children}
-          </div>
-        </main>
-      </div>
+      <PeriodProvider>
+        <div className="min-h-screen bg-background">
+          <MobileWarning />
+          <Sidebar />
+          <main className="pl-64">
+            <div className="p-6">
+              <Topbar />
+              {children}
+            </div>
+          </main>
+        </div>
+      </PeriodProvider>
     </SocketProvider>
   );
 }
